@@ -41,7 +41,8 @@ coef.sglssnal <- function(object, ...) {
 predict.sglssnal <- function(object, newdata, ...) {
   result <- newdata %*% object$x
   if (object$intercept) {
-    result <- result + object$x0
+    # One intercept per lambda, i.e. per column of result
+    result <- result + rep(object$x0, each = nrow(result))
   }
   return(result)
 }

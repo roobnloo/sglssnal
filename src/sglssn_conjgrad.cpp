@@ -106,12 +106,17 @@ List findstep_impl(const arma::vec &b, double sig, double psi_y0,
                       Named("alp") = alp, Named("iter") = iter);
 }
 
+// With `intercept`, the subproblem is solved for the column-centered design
+// HA, H = I - 11'/n, without forming it. y0 and b must sum to zero; y then
+// stays in that subspace, so (HA)'y = A'y and only products with A need an
+// explicit correction.
 template <typename MatType>
 List sglssn_conjgrad(const arma::vec &y0, const arma::vec &Aty0,
                      const arma::vec &x0, const arma::vec &Ax0,
                      const MatType &A, const arma::vec &b, double lam1,
                      double lam2, const GroupStruct &gs, List &par,
-                     bool printsub, int maxitersub, double tol) {
+                     bool printsub, int maxitersub, double tol,
+                     bool intercept) {
   int breakyes = 0;
   double tiny = 1e-10;
   int maxitpsqmr = 500;
@@ -142,6 +147,9 @@ List sglssn_conjgrad(const arma::vec &y0, const arma::vec &Aty0,
   for (int itersub = 1; itersub <= maxitersub; ++itersub) {
     last_itersub = itersub;
     Ax = A * x;
+    if (intercept) {
+      Ax -= mean(Ax);
+    }
     arma::vec Grad = -y - b + Ax;
     double normGrad = norm(Grad, 2);
     double normGrad_b = normGrad / normb;
@@ -210,7 +218,8 @@ List sglssn_conjgrad(const arma::vec &y0, const arma::vec &Aty0,
     int nnz = sum(abs(x) > tol);
     par["nnz"] = nnz;
 
-    List result = conjgrad_linsolver(A, rhs, u, lam1, lam2, gs, nnz, sig, par);
+    List result = conjgrad_linsolver(A, rhs, u, lam1, lam2, gs, nnz, sig, par,
+                                     intercept);
     arma::vec dy = as<arma::vec>(result["dy"]);
     arma::vec resnrm = as<arma::vec>(result["resnrm"]);
     int solve_ok = as<int>(result["solve_ok"]);
@@ -344,9 +353,16 @@ List sglssn_conjgrad(const arma::vec &y0, const arma::vec &Aty0,
 
       if (breakyes > 0) {
         x = sig * Prox_u;
-        Ax = A * x;
         break;
       }
+    }
+  }
+
+  // Only the "good termination" exit (breakyes == -1) leaves Ax in step with x.
+  if (breakyes != -1) {
+    Ax = A * x;
+    if (intercept) {
+      Ax -= mean(Ax);
     }
   }
 
@@ -374,10 +390,12 @@ template List
 sglssn_conjgrad<sp_mat>(const vec &y0, const vec &Aty0, const vec &x0,
                         const vec &Ax0, const sp_mat &A, const vec &b,
                         double lam1, double lam2, const GroupStruct &gs,
-                        List &par, bool printsub, int maxitersub, double tol);
+                        List &par, bool printsub, int maxitersub, double tol,
+                        bool intercept);
 
 template List sglssn_conjgrad<mat>(const vec &y0, const vec &Aty0,
                                    const vec &x0, const vec &Ax0, const mat &A,
                                    const vec &b, double lam1, double lam2,
                                    const GroupStruct &gs, List &par,
-                                   bool printsub, int maxitersub, double tol);
+                                   bool printsub, int maxitersub, double tol,
+                                   bool intercept);

@@ -1,3 +1,13 @@
+# sglssnal (development version)
+
+* With `intercept = TRUE` (the default), `sglssnal()` now returns the correct
+  solution when the columns of `A` are not centered. Previously the solver
+  ignored the intercept when computing its Newton steps, and could report
+  convergence at a point that was not optimal.
+* The reported objective and `mse` now account for the intercept.
+* `predict()` now uses each lambda's own intercept. Previously it failed when a
+  fit with an intercept had more than one lambda.
+
 # sglssnal 0.1.0
 
 * Initial CRAN submission.

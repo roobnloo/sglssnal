@@ -22,3 +22,16 @@ test_that("compute_lip matches a direct eigen() computation", {
 
   expect_equal(as.numeric(lip), expected, tolerance = 1e-8)
 })
+
+test_that("compute_lip(center = TRUE) matches an explicitly centered A", {
+  set.seed(3)
+  A <- matrix(rnorm(20 * 15), 20, 15) + 3
+  expected <- sglssnal:::compute_lip(sweep(A, 2, colMeans(A)))
+
+  expect_equal(sglssnal:::compute_lip(A, center = TRUE), expected, tolerance = 1e-8)
+  expect_equal(
+    sglssnal:::compute_lip(Matrix::Matrix(A, sparse = TRUE), center = TRUE),
+    expected,
+    tolerance = 1e-8
+  )
+})

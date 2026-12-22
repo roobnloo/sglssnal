@@ -107,3 +107,32 @@ test_that("solver 3 handles the no-active-groups (identity) case", {
   expect_equal(r3$solve_ok, 1L)
   expect_equal(length(r3$resnrm), 1L)
 })
+
+test_that("center = TRUE matches solving with an explicitly centered A", {
+  set.seed(4)
+  n <- 150
+  p <- 40
+  A <- matrix(rnorm(n * p), nrow = n) + 3
+  A_centered <- sweep(A, 2, colMeans(A))
+  rhs <- rnorm(n)
+  rhs <- rhs - mean(rhs)
+  u <- rnorm(p)
+  gs_list <- sglssnal:::group_structure(p, rep(1:4, each = 10), rep(1, 4))
+  par <- list(tol = 1e-10, maxit = 5000, precond = 0)
+
+  # n = 150 routes density 200 to solver 1, 40 to solver 2, 9000 to solver 3
+  for (density in c(200L, 40L, 9000L)) {
+    expected <- sglssnal:::conjgrad_linsolver_interface_dense(
+      A_centered, rhs, u, 0.1, 0.2, gs_list, density, 1, par
+    )$dy
+    dense <- sglssnal:::conjgrad_linsolver_interface_dense(
+      A, rhs, u, 0.1, 0.2, gs_list, density, 1, par, center = TRUE
+    )$dy
+    sparse <- sglssnal:::conjgrad_linsolver_interface(
+      Matrix::Matrix(A, sparse = TRUE), rhs, u, 0.1, 0.2, gs_list, density, 1,
+      par, center = TRUE
+    )$dy
+    expect_equal(dense, expected, tolerance = 1e-8)
+    expect_equal(sparse, expected, tolerance = 1e-8)
+  }
+})
