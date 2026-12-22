@@ -57,8 +57,7 @@ paths get it, not into a single instantiation.
 
 **C++ call chain, one AL outer iteration:**
 `sglssnal_main` (outer augmented-Lagrangian loop; adapts penalty `sigma`,
-checks one of four `stopopt` stopping criteria, accumulates the intercept
-via residual-centering — see the comment block around line 150) calls
+checks one of four `stopopt` stopping criteria) calls
 `sglssn_conjgrad` (inner semismooth-Newton loop on the AL subproblem) once
 per outer iteration, which calls `conjgrad_linsolver` for the Newton
 direction. It picks one of three solver modes based on `n` and the active-set
@@ -96,13 +95,16 @@ construction — the underlying SSNAL method only supports a true partition
 (Assumption 1.1 in Zhang et al. 2020), so this isn't just a convenience.
 
 **Preprocessing happens in R, at two different layers of the pipeline.**
-`sglssnal()` (`R/sglssnal.R`) does intercept handling (mean-center `b`) and
-column standardization *before* calling into C++, then un-scales the
-returned coefficients and adds `b_mean` back to the C++-computed intercept
-term afterward. The Lipschitz constant (`Lip`, needed by the outer loop) is
-computed by `compute_lip()` (`R/lipschitz.R`), a single unconditional
-`RSpectra::eigs(tcrossprod(A), k = 1, ...)` call used by both `sglssnal()`
-and `cv.sglssnal()` regardless of whether `A` is sparse or dense.
+`sglssnal()` (`R/sglssnal.R`) mean-centers `b`, standardizes columns by their
+uncentered norm, and mean-centers the columns of a dense `A` *before* calling
+into C++, then un-scales the returned coefficients and recovers the intercept
+from the means afterward. A sparse `A` is not centered in R, since that would
+densify it. Instead the C++ solver (`intercept = TRUE`) centers implicitly:
+`y` is kept summing to zero, products `A * x` are re-centered, and
+`conjgrad_linsolver` (`center = TRUE`) applies a rank-one correction in each
+of its three solver modes. The Lipschitz constant (`Lip`, needed by the outer loop) is
+computed by `compute_lip()` (`R/lipschitz.R`) from the preprocessed `A`; with
+an intercept it is the matrix-free eigenvalue of the centered `A`.
 
 **Lambda path = warm-started loop, not a single call.** `sglssnal()` always
 fits a full descending path of lambda values (auto-generated from
@@ -113,7 +115,7 @@ fits a full descending path of lambda values (auto-generated from
 **`cv.sglssnal()` fits the full dataset first, then folds.** It calls
 `sglssnal()` once on all the data purely to establish the lambda path
 (this fit becomes the object ultimately returned, not a fold-average),
-then loops over folds recomputing per-fold `Lip` and refitting the same
+then loops over folds refitting the same
 path with a looser `stoptolcv`. Default fold assignment is contiguous
 blocks of `1:n`, not a random shuffle.
 

@@ -28,6 +28,9 @@ int sigma_fun(int iter) {
   }
 }
 
+// With `intercept`, solves min 0.5 * ||Ax + x0 * 1 - b||^2 + penalty(x).
+// Minimizing over x0 is equivalent to centering the columns of A, which is
+// done implicitly so that a sparse A stays sparse. b must already be centered.
 template <typename MatType>
 List sglssnal_main(const MatType &A, const arma::vec &b, double lam1,
                    double lam2, const GroupStruct &gs, const List &parmain,
@@ -49,13 +52,18 @@ List sglssnal_main(const MatType &A, const arma::vec &b, double lam1,
   double sigmaLip = 1 / Lip;
 
   vec y = y0, z = z0, x = x0;
+  if (intercept) {
+    // Dual feasibility for the unpenalized intercept is sum(y) = 0, which the
+    // Newton steps preserve but a user-supplied y0 need not satisfy.
+    y -= mean(y);
+  }
 
   arma::vec Aty = A.t() * y;
   arma::vec Ax = A * x;
+  if (intercept) {
+    Ax -= mean(Ax);
+  }
   arma::vec Px = gs.pma * x;
-
-  // Initialize accumulated intercept term
-  double intercept_accum = 0.0;
 
   arma::vec obj(2);
   obj[0] = 0.5 * sum(square(Ax - b)) + lam2 * group_l2_norm(Px, gs) +
@@ -123,7 +131,7 @@ List sglssnal_main(const MatType &A, const arma::vec &b, double lam1,
 
     List result = sglssn_conjgrad(y, Aty, x, Ax, A, b, lam1, lam2, gs, par_ncg,
                                   ssncgop["printsub"], ssncgop["maxitersub"],
-                                  ssncgop["tol"]);
+                                  ssncgop["tol"], intercept);
     y = as<arma::vec>(result["y"]);
     z = as<arma::vec>(result["z"]);
     x = as<arma::vec>(result["x"]);
@@ -146,17 +154,6 @@ List sglssnal_main(const MatType &A, const arma::vec &b, double lam1,
     dualfeas = normRd / (1 + norm(z, 2));
     arma::vec Axb = Ax - b;
     Rp = Axb - y;
-
-    // Center the primal residuals and accumulate the mean into the intercept
-    if (intercept) {
-      double mean_residual = mean(Rp);
-      intercept_accum -=
-          mean_residual; // Accumulate the mean into intercept (subtract because
-                         // residual = Ax - b - y)
-      Rp = Rp - mean_residual; // Center the residuals
-      Ax = Ax - mean_residual; // Adjust predictions to account for the centered
-                               // residuals
-    }
 
     double normRp = norm(Rp, 2);
     primfeas = normRp / normb;
@@ -269,6 +266,11 @@ List sglssnal_main(const MatType &A, const arma::vec &b, double lam1,
   runhist["ratio_seq"] = ratio_seq_vec;
   runhist["itersub"] = itersub_vec;
 
+  double intercept_term = 0.0;
+  if (intercept) {
+    intercept_term = -mean(vec(A * x));
+  }
+
   List info;
 
   if (stopopt == 2) {
@@ -288,7 +290,7 @@ List sglssnal_main(const MatType &A, const arma::vec &b, double lam1,
   return List::create(Named("y") = y, Named("z") = z, Named("x") = x,
                       Named("obj") = obj, Named("info") = info,
                       Named("runhist") = runhist,
-                      Named("intercept") = intercept_accum);
+                      Named("intercept") = intercept_term);
 }
 
 // Explicit instantiations

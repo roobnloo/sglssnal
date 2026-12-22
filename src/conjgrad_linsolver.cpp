@@ -119,11 +119,15 @@ bool mat2_ssn(const arma::vec &u, const MatType &A, double lam1, double lam2,
   return true;
 }
 
+// With `center`, A is implicitly replaced by HA, where H = I - 11'/n removes
+// column means. HA itself is never formed (it would densify a sparse A): each
+// solver below gets a rank-one correction instead. Requires `rhs` to sum to
+// zero, in which case the solution dy does too.
 template <typename MatType>
 List conjgrad_linsolver(const MatType &A, const arma::vec &rhs,
                         const arma::vec &u, double lam1, double lam2,
                         const GroupStruct &gs, int density, double sig,
-                        List &par) {
+                        List &par, bool center) {
   int n = rhs.n_elem;
   // 1: direct, 2: direct woodbury-formula, 3: pcg. Default matches the
   // MATLAB reference's Linsolver_CG.m exactly (it defaults to 3, not 1) --
@@ -155,6 +159,14 @@ List conjgrad_linsolver(const MatType &A, const arma::vec &rhs,
     arma::mat V;
     arma::vec proj2pv, prox1u;
     mat_ssn(u, A, lam1, lam2, gs, sig, V, proj2pv, prox1u);
+    if (center) {
+      // V = I + AMA' becomes HVH + 11'/n = I + HAMA'H.
+      rowvec col_means = mean(V, 0);
+      double grand_mean = mean(col_means);
+      V.each_row() -= col_means;
+      V.each_col() -= col_means.t();
+      V += grand_mean + 1.0 / n;
+    }
     dy = solve(V, rhs, solve_opts::likely_sympd);
     solve_ok = 1;
   }
@@ -165,6 +177,11 @@ List conjgrad_linsolver(const MatType &A, const arma::vec &rhs,
     uword sp_dim;
     if (mat2_ssn(u, A, lam1, lam2, gs, sig, V2, D, sp_dim)) {
       arma::vec rhstmp = D.t() * rhs;
+      if (center) {
+        // (HD)'(HD) = D'D - n * d * d', with d the column means of D.
+        arma::vec d_mean = D.t() * ones<vec>(n) / n;
+        V2 -= n * d_mean * d_mean.t();
+      }
       dy = solve(V2, rhstmp, solve_opts::likely_sympd);
       dy = D * dy;
       dy = rhs - dy;
@@ -185,8 +202,12 @@ List conjgrad_linsolver(const MatType &A, const arma::vec &rhs,
       // Never materializes anything larger than the sparse D built above --
       // the whole point of this path. Reduced system is D^T D + I, applied
       // matrix-free.
-      MatVecFun Afun = [&D](const arma::vec &x) -> arma::vec {
-        return x + D.t() * (D * x);
+      MatVecFun Afun = [&D, center](const arma::vec &x) -> arma::vec {
+        arma::vec Dx = D * x;
+        if (center) {
+          Dx -= mean(Dx);
+        }
+        return x + D.t() * Dx;
       };
       List psqmr_result = psqmrGL(Afun, rhstmp, par);
       arma::vec dy_reduced = as<arma::vec>(psqmr_result["x"]);
@@ -194,6 +215,10 @@ List conjgrad_linsolver(const MatType &A, const arma::vec &rhs,
       solve_ok = as<int>(psqmr_result["solve_ok"]);
       dy = rhs - D * dy_reduced;
     }
+  }
+
+  if (center) {
+    dy -= mean(dy);
   }
 
   return List::create(Named("dy") = dy, Named("resnrm") = resnrm,
@@ -204,12 +229,12 @@ List conjgrad_linsolver(const MatType &A, const arma::vec &rhs,
 template List conjgrad_linsolver<sp_mat>(const sp_mat &A, const vec &rhs,
                                          const vec &u, double lam1, double lam2,
                                          const GroupStruct &gs, int density,
-                                         double sig, List &par);
+                                         double sig, List &par, bool center);
 
 template List conjgrad_linsolver<mat>(const mat &A, const vec &rhs,
                                       const vec &u, double lam1, double lam2,
                                       const GroupStruct &gs, int density,
-                                      double sig, List &par);
+                                      double sig, List &par, bool center);
 
 // The two interfaces below exist solely to give testthat a seam onto this
 // otherwise-internal C++ routine (no @export roxygen tag, so NAMESPACE
@@ -219,12 +244,14 @@ template List conjgrad_linsolver<mat>(const mat &A, const vec &rhs,
 List conjgrad_linsolver_interface(const arma::sp_mat &A, const arma::vec &rhs,
                                   const arma::vec &u, double lam1,
                                   double lam2, const List &gs_list,
-                                  int density, double sig, List par) {
+                                  int density, double sig, List par,
+                                  bool center = false) {
   uvec G = as<uvec>(gs_list["G"]);
   mat ind = as<mat>(gs_list["ind"]);
   uword num_group = ind.n_cols;
   GroupStruct gs = {as<sp_mat>(gs_list["pma"]), G, ind, num_group};
-  return conjgrad_linsolver(A, rhs, u, lam1, lam2, gs, density, sig, par);
+  return conjgrad_linsolver(A, rhs, u, lam1, lam2, gs, density, sig, par,
+                            center);
 }
 
 // [[Rcpp::export]]
@@ -232,10 +259,12 @@ List conjgrad_linsolver_interface_dense(const arma::mat &A,
                                         const arma::vec &rhs,
                                         const arma::vec &u, double lam1,
                                         double lam2, const List &gs_list,
-                                        int density, double sig, List par) {
+                                        int density, double sig, List par,
+                                        bool center = false) {
   uvec G = as<uvec>(gs_list["G"]);
   mat ind = as<mat>(gs_list["ind"]);
   uword num_group = ind.n_cols;
   GroupStruct gs = {as<sp_mat>(gs_list["pma"]), G, ind, num_group};
-  return conjgrad_linsolver(A, rhs, u, lam1, lam2, gs, density, sig, par);
+  return conjgrad_linsolver(A, rhs, u, lam1, lam2, gs, density, sig, par,
+                            center);
 }

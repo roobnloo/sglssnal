@@ -12,8 +12,8 @@ Rcpp::Rostream<false>& Rcpp::Rcerr = Rcpp::Rcpp_cerr_get();
 #endif
 
 // conjgrad_linsolver_interface
-List conjgrad_linsolver_interface(const arma::sp_mat& A, const arma::vec& rhs, const arma::vec& u, double lam1, double lam2, const List& gs_list, int density, double sig, List par);
-RcppExport SEXP _sglssnal_conjgrad_linsolver_interface(SEXP ASEXP, SEXP rhsSEXP, SEXP uSEXP, SEXP lam1SEXP, SEXP lam2SEXP, SEXP gs_listSEXP, SEXP densitySEXP, SEXP sigSEXP, SEXP parSEXP) {
+List conjgrad_linsolver_interface(const arma::sp_mat& A, const arma::vec& rhs, const arma::vec& u, double lam1, double lam2, const List& gs_list, int density, double sig, List par, bool center);
+RcppExport SEXP _sglssnal_conjgrad_linsolver_interface(SEXP ASEXP, SEXP rhsSEXP, SEXP uSEXP, SEXP lam1SEXP, SEXP lam2SEXP, SEXP gs_listSEXP, SEXP densitySEXP, SEXP sigSEXP, SEXP parSEXP, SEXP centerSEXP) {
 BEGIN_RCPP
     Rcpp::RObject rcpp_result_gen;
     Rcpp::RNGScope rcpp_rngScope_gen;
@@ -26,13 +26,14 @@ BEGIN_RCPP
     Rcpp::traits::input_parameter< int >::type density(densitySEXP);
     Rcpp::traits::input_parameter< double >::type sig(sigSEXP);
     Rcpp::traits::input_parameter< List >::type par(parSEXP);
-    rcpp_result_gen = Rcpp::wrap(conjgrad_linsolver_interface(A, rhs, u, lam1, lam2, gs_list, density, sig, par));
+    Rcpp::traits::input_parameter< bool >::type center(centerSEXP);
+    rcpp_result_gen = Rcpp::wrap(conjgrad_linsolver_interface(A, rhs, u, lam1, lam2, gs_list, density, sig, par, center));
     return rcpp_result_gen;
 END_RCPP
 }
 // conjgrad_linsolver_interface_dense
-List conjgrad_linsolver_interface_dense(const arma::mat& A, const arma::vec& rhs, const arma::vec& u, double lam1, double lam2, const List& gs_list, int density, double sig, List par);
-RcppExport SEXP _sglssnal_conjgrad_linsolver_interface_dense(SEXP ASEXP, SEXP rhsSEXP, SEXP uSEXP, SEXP lam1SEXP, SEXP lam2SEXP, SEXP gs_listSEXP, SEXP densitySEXP, SEXP sigSEXP, SEXP parSEXP) {
+List conjgrad_linsolver_interface_dense(const arma::mat& A, const arma::vec& rhs, const arma::vec& u, double lam1, double lam2, const List& gs_list, int density, double sig, List par, bool center);
+RcppExport SEXP _sglssnal_conjgrad_linsolver_interface_dense(SEXP ASEXP, SEXP rhsSEXP, SEXP uSEXP, SEXP lam1SEXP, SEXP lam2SEXP, SEXP gs_listSEXP, SEXP densitySEXP, SEXP sigSEXP, SEXP parSEXP, SEXP centerSEXP) {
 BEGIN_RCPP
     Rcpp::RObject rcpp_result_gen;
     Rcpp::RNGScope rcpp_rngScope_gen;
@@ -45,7 +46,8 @@ BEGIN_RCPP
     Rcpp::traits::input_parameter< int >::type density(densitySEXP);
     Rcpp::traits::input_parameter< double >::type sig(sigSEXP);
     Rcpp::traits::input_parameter< List >::type par(parSEXP);
-    rcpp_result_gen = Rcpp::wrap(conjgrad_linsolver_interface_dense(A, rhs, u, lam1, lam2, gs_list, density, sig, par));
+    Rcpp::traits::input_parameter< bool >::type center(centerSEXP);
+    rcpp_result_gen = Rcpp::wrap(conjgrad_linsolver_interface_dense(A, rhs, u, lam1, lam2, gs_list, density, sig, par, center));
     return rcpp_result_gen;
 END_RCPP
 }
@@ -91,8 +93,8 @@ END_RCPP
 }
 
 static const R_CallMethodDef CallEntries[] = {
-    {"_sglssnal_conjgrad_linsolver_interface", (DL_FUNC) &_sglssnal_conjgrad_linsolver_interface, 9},
-    {"_sglssnal_conjgrad_linsolver_interface_dense", (DL_FUNC) &_sglssnal_conjgrad_linsolver_interface_dense, 9},
+    {"_sglssnal_conjgrad_linsolver_interface", (DL_FUNC) &_sglssnal_conjgrad_linsolver_interface, 10},
+    {"_sglssnal_conjgrad_linsolver_interface_dense", (DL_FUNC) &_sglssnal_conjgrad_linsolver_interface_dense, 10},
     {"_sglssnal_sglssnal_main_interface", (DL_FUNC) &_sglssnal_sglssnal_main_interface, 10},
     {"_sglssnal_sglssnal_main_interface_dense", (DL_FUNC) &_sglssnal_sglssnal_main_interface_dense, 10},
     {NULL, NULL, 0}

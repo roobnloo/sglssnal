@@ -53,8 +53,9 @@ group \eqn{\ell_2} penalty. Must be in \eqn{[0, 1]}. Default is \code{0.05}.}
 by \code{sort(unique(group))}. Default is \code{sqrt(table(group))}, the
 standard group-lasso convention (Yuan & Lin 2006).}
 
-\item{intercept}{Centers mean function at 0 through \eqn{y - \bar{y}}.
-Default is \code{TRUE}.}
+\item{intercept}{Whether to fit an unpenalized intercept. This is equivalent
+to centering \code{b} and the columns of \code{A}, except that a sparse \code{A} is
+centered implicitly and stays sparse. Default is \code{TRUE}.}
 
 \item{standardize}{Whether to standardize the columns of A to have unit norm.
 Default is \code{TRUE}.}
@@ -74,7 +75,8 @@ prints the inner semismooth-Newton subproblem's iteration trace.}
 \item{maxit}{Maximum number of iterations. Default is \code{5000L}.}
 
 \item{Lip}{Lipschitz constant for the step size.
-Automatically computed as the maximum eigenvalue of AA' if \code{NULL}.}
+Automatically computed as the maximum eigenvalue of AA' if \code{NULL},
+where the columns of A are centered if \code{intercept = TRUE}.}
 
 \item{y0}{optional initialization vector for dual variable \code{y}}
 

@@ -35,8 +35,9 @@
 #'   standard group-lasso convention (Yuan & Lin 2006).
 #' @param standardize Whether to standardize the columns of A to have unit norm.
 #'   Default is `TRUE`.
-#' @param intercept Centers mean function at 0 through \eqn{y - \bar{y}}.
-#'   Default is `TRUE`.
+#' @param intercept Whether to fit an unpenalized intercept. This is equivalent
+#'   to centering `b` and the columns of `A`, except that a sparse `A` is
+#'   centered implicitly and stays sparse. Default is `TRUE`.
 #' @param stoptol Tolerance for stopping criteria. Default is `1e-6`.
 #' @param stopopt Stopping criteria. 1: relative duality gap and feasibility,
 #'   2: KKT conditions, 3: dual feasibility and relative duality gap,
@@ -48,7 +49,8 @@
 #'   prints the inner semismooth-Newton subproblem's iteration trace.
 #' @param maxit Maximum number of iterations. Default is `5000L`.
 #' @param Lip Lipschitz constant for the step size.
-#'   Automatically computed as the maximum eigenvalue of AA' if `NULL`.
+#'   Automatically computed as the maximum eigenvalue of AA' if `NULL`,
+#'   where the columns of A are centered if `intercept = TRUE`.
 #' @param y0 optional initialization vector for dual variable `y`
 #' @param z0 optional initialization vector for dual variable `z`
 #' @param x0 optional initialization vector for primal variable `x`
@@ -129,6 +131,15 @@ sglssnal <- function(
     }
   }
 
+  # The solver centers the columns of A implicitly, which keeps a sparse A
+  # sparse. Doing it explicitly for a dense A avoids the cancellation error
+  # that causes when column means are orders of magnitude above the spread.
+  A_mean <- numeric(p)
+  if (intercept && !inherits(A, "sparseMatrix")) {
+    A_mean <- Matrix::colMeans(A)
+    A <- sweep(A, 2, A_mean, "-")
+  }
+
   # Generate lambda sequence if lambda is NULL
   if (is.null(lambda)) {
     if (length(nlambda) != 1 || nlambda <= 0 || nlambda != round(nlambda)) {
@@ -165,7 +176,7 @@ sglssnal <- function(
 
   if (is.null(Lip)) {
     tstartLip <- Sys.time()
-    Lip <- compute_lip(A)
+    Lip <- compute_lip(A, center = intercept)
 
     if (verbose >= 2L) {
       message(sprintf(
@@ -262,7 +273,7 @@ sglssnal <- function(
 
     # Calculate intercept
     if (intercept) {
-      x0_vec[i] <- b_mean + result$intercept
+      x0_vec[i] <- b_mean + result$intercept - sum(A_mean * x)
     }
 
     # Store optimization info
@@ -289,7 +300,7 @@ sglssnal <- function(
       maxfeas = maxfeas,
       nnz = runhist_main$nnz,
       msg = msg,
-      mse = mean((as.numeric(b - A %*% x))^2)
+      mse = mean((as.numeric(b - A %*% x) - result$intercept)^2)
     )
 
     if (verbose >= 2L) {

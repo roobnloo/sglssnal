@@ -110,8 +110,6 @@ cv.sglssnal <- function(
     Atest <- A[foldidx2, , drop = FALSE]
     btest <- b[foldidx2]
 
-    Lip <- compute_lip(Atrain)
-
     y0 <- rep(0, length(btrain))
     z0 <- rep(0, p)
     x0 <- rep(0, p)
@@ -123,7 +121,7 @@ cv.sglssnal <- function(
     result <- sglssnal(
       Atrain, btrain, group,
       lambda = lambdas, alpha = alpha,
-      Lip = Lip, y0 = y0, z0 = z0, x0 = x0, verbose = verbose,
+      y0 = y0, z0 = z0, x0 = x0, verbose = verbose,
       stoptol = stoptolcv, ...
     )
 
