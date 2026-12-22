@@ -76,3 +76,34 @@ test_that("solver 3 handles the no-active-groups (identity) case", {
   expect_equal(r3$solve_ok, 1L)
   expect_equal(length(r3$resnrm), 1L)
 })
+
+test_that("Woodbury solvers (2 and 3) match solver 1 for sparse and dense A", {
+  set.seed(4)
+  n <- 150
+  p <- 40
+  A_sp <- Matrix::rsparsematrix(n, p, density = 0.2)
+  A <- as.matrix(A_sp)
+  rhs <- rnorm(n)
+  u <- rnorm(p)
+  group <- rep(1:4, each = 10)
+  gs_list <- sglssnal:::group_structure(p, group, rep(1, 4))
+  par <- list(tol = 1e-10, maxit = 5000, precond = 0)
+
+  # density only drives the dispatch here: n + 1 selects solver 1 (which
+  # doesn't use the Woodbury factor), 0 selects solver 2, 9000 solver 3.
+  solve_with <- function(interface, A, density) {
+    r <- interface(
+      A, rhs, u, 0.1, 0.2, gs_list, density = density, sig = 1, par = par
+    )
+    as.numeric(r$dy)
+  }
+  sparse <- sglssnal:::conjgrad_linsolver_interface
+  dense <- sglssnal:::conjgrad_linsolver_interface_dense
+  truth <- solve_with(dense, A, n + 1L)
+
+  expect_gt(max(abs(truth - rhs)), 1e-3) # not the trivial identity case
+  expect_equal(solve_with(sparse, A_sp, 0L), truth, tolerance = 1e-8)
+  expect_equal(solve_with(sparse, A_sp, 9000L), truth, tolerance = 1e-8)
+  expect_equal(solve_with(dense, A, 0L), truth, tolerance = 1e-8)
+  expect_equal(solve_with(dense, A, 9000L), truth, tolerance = 1e-8)
+})

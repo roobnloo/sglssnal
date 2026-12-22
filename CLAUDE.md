@@ -68,7 +68,7 @@ mode 2 builds a dense, reduced Woodbury system via `mat2_ssn`; mode 3 (the
 large/dense regime, matching the `conjgrad`-flavored naming) never
 materializes either and instead runs `psqmrGL` — a hand-ported preconditioned
 symmetric QMR, genuinely iterative and matrix-free — against a closure over
-the sparse Woodbury factor `D`. Modes 1 and 2's dense systems aren't a
+the Woodbury factor `D` (stored as `MatType`, so sparse only when `A` is). Modes 1 and 2's dense systems aren't a
 sparsity leak from `A`: they're Gram-type objects (`A_dd A_dd^T`, `D^T D`)
 that are generically dense even when `A` itself is sparse, so storing them
 sparse would buy nothing. `findstep_impl` does the line search.
