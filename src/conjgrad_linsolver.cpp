@@ -50,16 +50,21 @@ void mat_ssn(const arma::vec &u, const MatType &A, double lam1, double lam2,
   V += A_dd * diagmat(DD(indDD)) * A_dd.t();
 }
 
-// Builds the sparse Woodbury factor D (n x sp_dim) shared by solver 2
+// Builds the Woodbury factor D (n x sp_dim) shared by solver 2
 // (direct Woodbury) and solver 3 (PCG on the reduced system): D^T D + I is
 // the reduced system either gets solved directly (solver 2) or iteratively
 // via matrix-free matvecs (solver 3). Returns false (matching mat2_ssn's/
 // MATLAB's inverted-"id_yes" convention) when there's no active correction
 // to apply, i.e. the Newton system is just the identity.
+//
+// D is made of scaled columns of A plus one column A_G * v_G per active
+// group, so it is as dense as A is. It is therefore stored as MatType: a
+// dense D held in an sp_mat makes every product with it needlessly slow, and
+// a sparse D held in a mat gives up A's sparsity.
 template <typename MatType>
 bool build_woodbury_D(const arma::vec &u, const MatType &A, double lam1,
                        double lam2, const GroupStruct &gs, double sig,
-                       sp_mat &D, uword &sp_dim) {
+                       MatType &D, uword &sp_dim) {
   vec prox1u = proximal_l1(u, lam1);
   vec pv = gs.pma * prox1u;
   int n = A.n_rows;
@@ -71,8 +76,10 @@ bool build_woodbury_D(const arma::vec &u, const MatType &A, double lam1,
 
   uvec nz_prox1u_ids = find(prox1u);
   uvec nz_grp_ids = find(grp_norms);
-  sp_mat B(n, nz_prox1u_ids.n_elem + nz_grp_ids.n_elem);
-  sp_mat C(n, nz_grp_ids.n_elem);
+  MatType B(n, nz_prox1u_ids.n_elem + nz_grp_ids.n_elem);
+  MatType C(n, nz_grp_ids.n_elem);
+  B.zeros();
+  C.zeros();
   uword s_start = 0;
   uword i = 0;
   for (int k : nz_grp_ids) {
@@ -109,7 +116,7 @@ bool build_woodbury_D(const arma::vec &u, const MatType &A, double lam1,
 
 template <typename MatType>
 bool mat2_ssn(const arma::vec &u, const MatType &A, double lam1, double lam2,
-              const GroupStruct &gs, double sig, arma::mat &V2, sp_mat &D,
+              const GroupStruct &gs, double sig, arma::mat &V2, MatType &D,
               uword &sp_dim) {
   if (!build_woodbury_D(u, A, lam1, lam2, gs, sig, D, sp_dim)) {
     return false;
@@ -161,7 +168,7 @@ List conjgrad_linsolver(const MatType &A, const arma::vec &rhs,
 
   if (solver == 2) {
     arma::mat V2;
-    arma::sp_mat D;
+    MatType D;
     uword sp_dim;
     if (mat2_ssn(u, A, lam1, lam2, gs, sig, V2, D, sp_dim)) {
       arma::vec rhstmp = D.t() * rhs;
@@ -175,15 +182,15 @@ List conjgrad_linsolver(const MatType &A, const arma::vec &rhs,
   }
 
   if (solver == 3) {
-    arma::sp_mat D;
+    MatType D;
     uword sp_dim;
     if (!build_woodbury_D(u, A, lam1, lam2, gs, sig, D, sp_dim)) {
       dy = rhs;
       solve_ok = 1;
     } else {
       arma::vec rhstmp = D.t() * rhs;
-      // Never materializes anything larger than the sparse D built above --
-      // the whole point of this path. Reduced system is D^T D + I, applied
+      // Never materializes anything larger than the D built above -- the
+      // whole point of this path. Reduced system is D^T D + I, applied
       // matrix-free.
       MatVecFun Afun = [&D](const arma::vec &x) -> arma::vec {
         return x + D.t() * (D * x);
