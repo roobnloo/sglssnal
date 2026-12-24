@@ -35,3 +35,12 @@ test_that("compute_lip(center = TRUE) matches an explicitly centered A", {
     tolerance = 1e-8
   )
 })
+
+test_that("compute_lip agrees with svd() for tall, wide and very narrow A", {
+  set.seed(4)
+  for (dims in list(c(40, 8), c(8, 40), c(20, 2), c(20, 1))) {
+    A <- matrix(rnorm(prod(dims)), dims[1], dims[2])
+    expected <- svd(A, nu = 0, nv = 0)$d[1]^2
+    expect_equal(sglssnal:::compute_lip(A), expected, tolerance = 1e-8)
+  }
+})

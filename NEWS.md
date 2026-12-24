@@ -7,6 +7,8 @@
 * The reported objective and `mse` now account for the intercept.
 * `predict()` now uses each lambda's own intercept. Previously it failed when a
   fit with an intercept had more than one lambda.
+* `sglssnal()` is faster, most of all for sparse `A` and for dense `A` with many
+  active groups. Solutions are unchanged.
 
 # sglssnal 0.1.0
 

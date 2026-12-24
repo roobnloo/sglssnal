@@ -176,7 +176,8 @@ sglssnal <- function(
 
   if (is.null(Lip)) {
     tstartLip <- Sys.time()
-    Lip <- compute_lip(A, center = intercept)
+    # A dense A has already been centered above.
+    Lip <- compute_lip(A, center = intercept && inherits(A, "sparseMatrix"))
 
     if (verbose >= 2L) {
       message(sprintf(
