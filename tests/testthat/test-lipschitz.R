@@ -44,3 +44,40 @@ test_that("compute_lip agrees with svd() for tall, wide and very narrow A", {
     expect_equal(sglssnal:::compute_lip(A), expected, tolerance = 1e-8)
   }
 })
+
+test_that("compute_lip handles a rank-one A", {
+  # RSpectra fails on only some rank-one inputs, so try many.
+  for (seed in 1:100) {
+    set.seed(seed)
+    a <- rnorm(20) * rbinom(20, 1, 0.5)
+    for (A in list(matrix(a), outer(a, c(1, -2, 0.5)))) {
+      A_sparse <- Matrix::Matrix(A, sparse = TRUE)
+      expected <- sum(A^2)
+      expected_centered <- sum(sweep(A, 2, colMeans(A))^2)
+      expect_equal(sglssnal:::compute_lip(A), expected)
+      expect_equal(sglssnal:::compute_lip(A_sparse), expected)
+      expect_equal(
+        sglssnal:::compute_lip(A_sparse, center = TRUE), expected_centered
+      )
+    }
+  }
+})
+
+test_that("a sparse single-column A gives the same fit as a dense one", {
+  for (seed in 1:20) {
+    set.seed(seed)
+    A <- matrix(rnorm(20) * rbinom(20, 1, 0.5))
+    b <- 2 * A[, 1] + rnorm(20) + 1
+    for (intercept in c(FALSE, TRUE)) {
+      fit <- function(A) {
+        sglssnal(A, b, group = 1, lambda = c(2, 0.5), intercept = intercept,
+          standardize = FALSE, stoptol = 1e-10, verbose = 0L
+        )
+      }
+      dense <- fit(A)
+      sparse <- fit(Matrix::Matrix(A, sparse = TRUE))
+      expect_equal(as.numeric(sparse$x), as.numeric(dense$x), tolerance = 1e-6)
+      expect_equal(sparse$x0, dense$x0, tolerance = 1e-6)
+    }
+  }
+})
