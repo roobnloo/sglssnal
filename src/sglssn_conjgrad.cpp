@@ -6,6 +6,27 @@
 using namespace Rcpp;
 using namespace arma;
 
+namespace {
+
+vec multiply_sparse_x(const sp_mat &A, const vec &x) { return A * x; }
+
+// Uses only the columns of A where x is nonzero, which is far cheaper than a
+// full product for the sparse iterates seen along most of a lambda path. Past
+// a quarter of the columns, a single BLAS call on all of A is used instead.
+vec multiply_sparse_x(const mat &A, const vec &x) {
+  uvec active = find(x);
+  if (active.n_elem > A.n_cols / 4) {
+    return A * x;
+  }
+  vec Ax = zeros(A.n_rows);
+  for (uword j : active) {
+    Ax += x(j) * A.col(j);
+  }
+  return Ax;
+}
+
+} // namespace
+
 List findstep_impl(const arma::vec &b, double sig, double psi_y0,
                    const arma::vec &u0, const arma::vec &Prox_u0,
                    const arma::vec &sigProx_u0, const arma::vec &z0,
@@ -146,7 +167,7 @@ List sglssn_conjgrad(const arma::vec &y0, const arma::vec &Aty0,
 
   for (int itersub = 1; itersub <= maxitersub; ++itersub) {
     last_itersub = itersub;
-    Ax = A * x;
+    Ax = multiply_sparse_x(A, x);
     if (intercept) {
       Ax -= mean(Ax);
     }
@@ -360,7 +381,7 @@ List sglssn_conjgrad(const arma::vec &y0, const arma::vec &Aty0,
 
   // Only the "good termination" exit (breakyes == -1) leaves Ax in step with x.
   if (breakyes != -1) {
-    Ax = A * x;
+    Ax = multiply_sparse_x(A, x);
     if (intercept) {
       Ax -= mean(Ax);
     }
