@@ -102,6 +102,13 @@ sglssnal <- function(
   )
   stopifnot("b must not contain missing, NaN, or infinite values" = all(is.finite(b)))
   stopifnot("length(group) must be equal to ncol(A)" = length(group) == ncol(A))
+  if (!has_signal(A, intercept)) {
+    stop(if (intercept) {
+      "every column of A is constant, so there is nothing to fit besides the intercept"
+    } else {
+      "every entry of A is zero, so there is nothing to fit"
+    })
+  }
   stopifnot("stopopt must be one of 1, 2, 3, or 4" = stopopt %in% c(1L, 2L, 3L, 4L))
   stopifnot("length(maxit) must be 1" = length(maxit) == 1)
   stopifnot("maxit must be a positive integer" = maxit > 0 & maxit == round(maxit))
@@ -341,4 +348,27 @@ sglssnal <- function(
   )
   class(fit) <- "sglssnal"
   return(fit)
+}
+
+#' Whether A has anything to fit: a nonzero entry or, with an intercept, a
+#' column that is not constant.
+#' @description Tests exact equality on A as supplied, since centering a
+#'   constant column can leave rounding error instead of zeros.
+#' @param A n x p design matrix (dense or sparse).
+#' @param intercept Whether an intercept is fit.
+#' @noRd
+has_signal <- function(A, intercept) {
+  if (!intercept) {
+    return(any(A != 0))
+  }
+  if (inherits(A, "sparseMatrix")) {
+    # A partly filled column is not constant and an empty one is, so only the
+    # full columns need comparing. Making just those dense costs no extra memory.
+    nnz <- Matrix::colSums(A != 0)
+    if (any(nnz > 0 & nnz < nrow(A))) {
+      return(TRUE)
+    }
+    A <- as.matrix(A[, nnz == nrow(A), drop = FALSE])
+  }
+  any(A != rep(A[1, ], each = nrow(A)))
 }

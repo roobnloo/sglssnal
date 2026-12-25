@@ -464,3 +464,33 @@ test_that("standardize = TRUE preserves A's column names for sparse A", {
   fit <- sglssnal(A, b, group, lambda = 0.5, standardize = TRUE)
   expect_equal(rownames(fit$x), colnames(A))
 })
+
+test_that("an A with nothing to fit gives a clear error", {
+  b <- c(3, -1, 4, 1, -5, 9, 2)
+  zero <- matrix(0, 7, 3)
+  # Centering these leaves rounding error rather than exact zeros.
+  constant <- matrix(rep(c(0.1, 1 / 3, 0), each = 7), 7, 3)
+  fit <- function(A, intercept, lambda) {
+    sglssnal(A, b, 1:3, lambda = lambda, intercept = intercept, verbose = 0L)
+  }
+
+  for (to_type in list(identity, function(A) Matrix::Matrix(A, sparse = TRUE))) {
+    for (lambda in list(NULL, 0.1)) {
+      expect_error(fit(to_type(zero), FALSE, lambda), "every entry of A is zero")
+      expect_error(fit(to_type(zero), TRUE, lambda), "every column of A is constant")
+      expect_error(fit(to_type(constant), TRUE, lambda), "every column of A is constant")
+    }
+  }
+})
+
+test_that("has_signal() accepts an A with a single informative column", {
+  constant <- matrix(rep(c(2, 0, -1), each = 7), 7, 3)
+  one_entry <- cbind(constant, c(1, rep(0, 6)))
+  full_column <- cbind(constant, 1:7)
+
+  for (to_type in list(identity, function(A) Matrix::Matrix(A, sparse = TRUE))) {
+    expect_true(sglssnal:::has_signal(to_type(constant), intercept = FALSE))
+    expect_true(sglssnal:::has_signal(to_type(one_entry), intercept = TRUE))
+    expect_true(sglssnal:::has_signal(to_type(full_column), intercept = TRUE))
+  }
+})
