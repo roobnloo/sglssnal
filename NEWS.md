@@ -4,6 +4,8 @@
   solution when the columns of `A` are not centered. Previously the solver
   ignored the intercept when computing its Newton steps, and could report
   convergence at a point that was not optimal.
+* `sglssnal()` now stops with a clear error when `A` has nothing to fit: every
+  entry is zero or, with an intercept, every column is constant.
 * The reported objective and `mse` now account for the intercept.
 * `predict()` now uses each lambda's own intercept. Previously it failed when a
   fit with an intercept had more than one lambda.
