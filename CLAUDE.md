@@ -61,16 +61,20 @@ checks one of four `stopopt` stopping criteria) calls
 `sglssn_conjgrad` (inner semismooth-Newton loop on the AL subproblem) once
 per outer iteration, which calls `conjgrad_linsolver` for the Newton
 direction. It picks one of three solver modes based on `n` and the active-set
-size (`nnz` of the current primal iterate, not `A`'s own sparsity): mode 1
-builds a dense `n x n` system via `mat_ssn` and solves it with `arma::solve`;
+size (`nnz` of the current primal iterate, not `A`'s own sparsity). All three
+start from the same factor `D` (`build_woodbury_D`, stored as `MatType`, so
+sparse only when `A` is), and the Newton matrix is `I + D D^T`. Mode 1
+builds that dense `n x n` system via `mat_ssn` and solves it with `arma::solve`;
 mode 2 builds a dense, reduced Woodbury system via `mat2_ssn`; mode 3 (the
 large/dense regime, matching the `conjgrad`-flavored naming) never
 materializes either and instead runs `psqmrGL` — a hand-ported preconditioned
 symmetric QMR, genuinely iterative and matrix-free — against a closure over
-the Woodbury factor `D` (stored as `MatType`, so sparse only when `A` is). Modes 1 and 2's dense systems aren't a
-sparsity leak from `A`: they're Gram-type objects (`A_dd A_dd^T`, `D^T D`)
+`D`. Modes 1 and 2's dense systems aren't a
+sparsity leak from `A`: they're Gram-type objects (`D D^T`, `D^T D`)
 that are generically dense even when `A` itself is sparse, so storing them
-sparse would buy nothing. `findstep_impl` does the line search.
+sparse would buy nothing. `build_woodbury_D` writes a sparse `D`'s compressed
+columns directly: assigning column blocks to an `arma::sp_mat` copies the whole
+matrix each time. `findstep_impl` does the line search.
 `norm_ops.cpp` (`proximal_l1`, `proximal_l2`,
 `projection_l2`, `proximal_combo`, `group_l2_norm`, `cardcal`) supplies the
 prox/projection primitives — `proximal_combo` in particular implements the
@@ -87,7 +91,7 @@ than relying on `order()`'s own tie-breaking behavior) grouping same-id
 coordinates into contiguous blocks, and from that builds a `GroupStruct`
 (`src/group_struct.h`): a
 sparse permutation matrix `pma` plus group boundaries, consumed directly by
-the C++ solvers via `get_group_subview()`. `pfgroup` (per-group weight) is
+the C++ solvers. `pfgroup` (per-group weight) is
 indexed by that same `sort(unique(group))` order, not by first-appearance
 order in `group`. Because a membership vector can't assign one coordinate
 to two groups, this also forecloses overlapping-group input by
@@ -103,8 +107,9 @@ densify it. Instead the C++ solver (`intercept = TRUE`) centers implicitly:
 `y` is kept summing to zero, products `A * x` are re-centered, and
 `conjgrad_linsolver` (`center = TRUE`) applies a rank-one correction in each
 of its three solver modes. The Lipschitz constant (`Lip`, needed by the outer loop) is
-computed by `compute_lip()` (`R/lipschitz.R`) from the preprocessed `A`; with
-an intercept it is the matrix-free eigenvalue of the centered `A`.
+computed by `compute_lip()` (`R/lipschitz.R`) from the preprocessed `A`: from
+the smaller Gram matrix for a dense `A`, and matrix-free for a sparse one (with
+the centering applied implicitly when there is an intercept).
 
 **Lambda path = warm-started loop, not a single call.** `sglssnal()` always
 fits a full descending path of lambda values (auto-generated from

@@ -3,57 +3,141 @@
 #include "norm_ops.h"
 #include "psqmr.h"
 #include <RcppArmadillo.h>
+#include <algorithm>
+#include <cmath>
+#include <vector>
 using namespace Rcpp;
 using namespace arma;
 // [[Rcpp::depends(RcppArmadillo)]]
 
-template <typename MatType>
-void mat_ssn(const arma::vec &u, const MatType &A, double lam1, double lam2,
-             const GroupStruct &gs, double sig, arma::mat &V,
-             arma::vec &proj2pv, arma::vec &prox1u) {
-  prox1u = proximal_l1(u, lam1);
-  vec pv = gs.pma * prox1u;
-  int n = A.n_rows;
-  int nvars = A.n_cols;
+namespace {
+
+// The active columns of A (those with a nonzero prox1u entry, in a group that
+// survives the group-level shrinkage), stored group by group.
+struct ActiveSet {
+  std::vector<uword> cols;      // column ids into A
+  std::vector<double> scale;    // weight of each active column in D
+  std::vector<double> grp_coef; // weight of each active column in A_G * v_G
+  std::vector<uword> grp_start; // offsets into cols; one past the end is last
+
+  uword num_cols() const { return cols.size(); }
+  uword num_groups() const { return grp_start.size() - 1; }
+};
+
+ActiveSet find_active_set(const arma::vec &u, double lam1, double lam2,
+                          const GroupStruct &gs, double sig) {
+  vec prox1u = proximal_l1(u, lam1);
   vec grp_norms(gs.num_group);
-  proj2pv = projection_l2(pv, lam2, gs, grp_norms);
-  if (!any(prox1u) || !any(grp_norms)) {
-    V = eye(n, n);
-    return;
-  }
+  projection_l2(gs.pma * prox1u, lam2, gs, grp_norms);
 
-  V = zeros(n, n);
-  vec DD = zeros(nvars);
-
+  ActiveSet active;
+  active.grp_start.push_back(0);
   for (uword k = 0; k < gs.num_group; k++) {
-    if (grp_norms(k) <= datum::eps) {
+    // projection_l2 zeroes the norm of every group inside the l2 ball.
+    if (grp_norms(k) == 0) {
       continue;
     }
-    vec vk = gs.get_group_subview(prox1u, k);
-    double cw = lam2 * gs.ind(2, k);
+    // cw < grp_norms(k), so shrink < 1 and the square root is safe.
+    double shrink = lam2 * gs.ind(2, k) / grp_norms(k);
+    double scale = std::sqrt(sig * (1 - shrink));
+    double grp_scale = std::sqrt(sig * shrink) / grp_norms(k);
 
-    uvec subview_col_ids = gs.elem_ids.subvec(gs.ind(0, k), gs.ind(1, k));
-    uvec indvk = find(vk);
-    subview_col_ids = subview_col_ids(indvk);
-    double par1 = sig * cw / grp_norms(k);
-    DD(subview_col_ids) += sig - par1;
-
-    if (any(abs(vk) > datum::eps)) {
-      vec Asl = A.cols(subview_col_ids) * vk(indvk);
-      mat M2 = Asl * Asl.t();
-      V += par1 / (grp_norms(k) * grp_norms(k)) * M2;
+    uword last = gs.ind(1, k);
+    for (uword e = gs.ind(0, k); e <= last; e++) {
+      uword col = gs.elem_ids(e);
+      if (prox1u(col) != 0) {
+        active.cols.push_back(col);
+        active.scale.push_back(scale);
+        active.grp_coef.push_back(grp_scale * prox1u(col));
+      }
     }
+    active.grp_start.push_back(active.cols.size());
   }
-  V.diag() += 1;
-  uvec indDD = find(DD);
-  MatType A_dd = A.cols(indDD);
-  V += A_dd * diagmat(DD(indDD)) * A_dd.t();
+  return active;
 }
 
-// Builds the Woodbury factor D (n x sp_dim) shared by solver 2
-// (direct Woodbury) and solver 3 (PCG on the reduced system): D^T D + I is
-// the reduced system either gets solved directly (solver 2) or iteratively
-// via matrix-free matvecs (solver 3). Returns false (matching mat2_ssn's/
+void fill_woodbury_D(const mat &A, const ActiveSet &active, mat &D) {
+  uword num_cols = active.num_cols();
+  D.zeros(A.n_rows, num_cols + active.num_groups());
+
+  for (uword k = 0; k < active.num_groups(); k++) {
+    double *grp_col = D.colptr(num_cols + k);
+    for (uword j = active.grp_start[k]; j < active.grp_start[k + 1]; j++) {
+      const double *a = A.colptr(active.cols[j]);
+      double *d = D.colptr(j);
+      double scale = active.scale[j];
+      double coef = active.grp_coef[j];
+      for (uword i = 0; i < A.n_rows; i++) {
+        d[i] = scale * a[i];
+        grp_col[i] += coef * a[i];
+      }
+    }
+  }
+}
+
+// Writes D's compressed columns in one pass. Assigning blocks of columns to an
+// sp_mat instead would copy the whole matrix on every assignment.
+void fill_woodbury_D(const sp_mat &A, const ActiveSet &active, sp_mat &D) {
+  uword num_cols = active.num_cols();
+  uword num_groups = active.num_groups();
+  A.sync();
+
+  uword nnz = 0;
+  for (uword col : active.cols) {
+    nnz += A.col_ptrs[col + 1] - A.col_ptrs[col];
+  }
+
+  // A group's column has at most as many nonzeros as its members combined.
+  std::vector<uword> row_ids, col_ptrs;
+  std::vector<double> values;
+  row_ids.reserve(2 * nnz);
+  values.reserve(2 * nnz);
+  col_ptrs.reserve(num_cols + num_groups + 1);
+  col_ptrs.push_back(0);
+
+  for (uword j = 0; j < num_cols; j++) {
+    uword col = active.cols[j];
+    for (uword e = A.col_ptrs[col]; e < A.col_ptrs[col + 1]; e++) {
+      row_ids.push_back(A.row_indices[e]);
+      values.push_back(active.scale[j] * A.values[e]);
+    }
+    col_ptrs.push_back(row_ids.size());
+  }
+
+  std::vector<double> grp_col(A.n_rows, 0.0);
+  std::vector<char> seen(A.n_rows, 0);
+  std::vector<uword> grp_rows;
+  for (uword k = 0; k < num_groups; k++) {
+    grp_rows.clear();
+    for (uword j = active.grp_start[k]; j < active.grp_start[k + 1]; j++) {
+      uword col = active.cols[j];
+      for (uword e = A.col_ptrs[col]; e < A.col_ptrs[col + 1]; e++) {
+        uword row = A.row_indices[e];
+        if (!seen[row]) {
+          seen[row] = 1;
+          grp_rows.push_back(row);
+        }
+        grp_col[row] += active.grp_coef[j] * A.values[e];
+      }
+    }
+    std::sort(grp_rows.begin(), grp_rows.end());
+    for (uword row : grp_rows) {
+      row_ids.push_back(row);
+      values.push_back(grp_col[row]);
+      grp_col[row] = 0;
+      seen[row] = 0;
+    }
+    col_ptrs.push_back(row_ids.size());
+  }
+
+  D = sp_mat(uvec(row_ids), uvec(col_ptrs), vec(values), A.n_rows,
+             num_cols + num_groups);
+}
+
+// Builds the factor D (n x sp_dim) that all three solvers share. The Newton
+// matrix is I + D D^T (solver 1), and by the Woodbury formula it can be solved
+// through the reduced system I + D^T D, either directly (solver 2) or
+// iteratively via matrix-free matvecs (solver 3). Returns false (matching
 // MATLAB's inverted-"id_yes" convention) when there's no active correction
 // to apply, i.e. the Newton system is just the identity.
 //
@@ -63,68 +147,71 @@ void mat_ssn(const arma::vec &u, const MatType &A, double lam1, double lam2,
 // a sparse D held in a mat gives up A's sparsity.
 template <typename MatType>
 bool build_woodbury_D(const arma::vec &u, const MatType &A, double lam1,
-                       double lam2, const GroupStruct &gs, double sig,
-                       MatType &D, uword &sp_dim) {
-  vec prox1u = proximal_l1(u, lam1);
-  vec pv = gs.pma * prox1u;
-  int n = A.n_rows;
-  vec grp_norms(gs.num_group);
-  vec proj2pv = projection_l2(pv, lam2, gs, grp_norms);
-  if (!any(prox1u) || !any(grp_norms)) {
+                      double lam2, const GroupStruct &gs, double sig,
+                      MatType &D) {
+  ActiveSet active = find_active_set(u, lam1, lam2, gs, sig);
+  if (active.num_cols() == 0) {
     return false;
   }
+  fill_woodbury_D(A, active, D);
+  return true;
+}
 
-  uvec nz_prox1u_ids = find(prox1u);
-  uvec nz_grp_ids = find(grp_norms);
-  MatType B(n, nz_prox1u_ids.n_elem + nz_grp_ids.n_elem);
-  MatType C(n, nz_grp_ids.n_elem);
-  B.zeros();
-  C.zeros();
-  uword s_start = 0;
-  uword i = 0;
-  for (int k : nz_grp_ids) {
-    vec vk = gs.get_group_subview(prox1u, k);
-    uvec indvk = find(vk);
+// X^T X as a dense matrix. It is generically dense even for a sparse X, so the
+// sparse version accumulates straight into dense storage.
+mat gram(const mat &X) { return X.t() * X; }
 
-    double cw = lam2 * gs.ind(2, k);
-    double par1 = sig * cw / grp_norms(k);
-    double par2 = par1 / (grp_norms(k) * grp_norms(k));
-
-    MatType Al = gs.get_group_subview(A, k);
-    Al = Al.cols(indvk);
-
-    MatType Bl = sqrt(sig - par1) * Al;
-    uword lenind1 = Bl.n_cols;
-    uword s_end = s_start + lenind1 - 1;
-    B.cols(s_start, s_end) = Bl;
-    s_start = s_end + 1;
-
-    if (any(abs(vk) > datum::eps)) {
-      vec vk_active = vk(indvk);
-      vec Asl = Al * vk_active;
-      C.col(i) = sqrt(par2) * Asl;
-      i++;
+mat gram(const sp_mat &X) {
+  sp_mat Xt = X.t();
+  X.sync();
+  Xt.sync();
+  mat G = zeros(X.n_cols, X.n_cols);
+  for (uword j = 0; j < X.n_cols; j++) {
+    double *g = G.colptr(j);
+    for (uword e = X.col_ptrs[j]; e < X.col_ptrs[j + 1]; e++) {
+      uword row = X.row_indices[e];
+      double x = X.values[e];
+      // Row indices are sorted, so this visits the upper triangle only.
+      for (uword f = Xt.col_ptrs[row]; f < Xt.col_ptrs[row + 1]; f++) {
+        uword i = Xt.row_indices[f];
+        if (i > j) {
+          break;
+        }
+        g[i] += x * Xt.values[f];
+      }
     }
   }
+  return symmatu(G);
+}
 
-  sp_dim = s_start + nz_grp_ids.n_elem;
-  B.cols(s_start, sp_dim - 1) = C;
-  D = B.cols(0, sp_dim - 1);
+// X X^T as a dense matrix.
+mat outer_gram(const mat &X) { return X * X.t(); }
+mat outer_gram(const sp_mat &X) { return gram(sp_mat(X.t())); }
 
-  return true;
+template <typename MatType>
+void mat_ssn(const arma::vec &u, const MatType &A, double lam1, double lam2,
+             const GroupStruct &gs, double sig, arma::mat &V) {
+  MatType D;
+  if (!build_woodbury_D(u, A, lam1, lam2, gs, sig, D)) {
+    V = eye(A.n_rows, A.n_rows);
+    return;
+  }
+  V = outer_gram(D);
+  V.diag() += 1;
 }
 
 template <typename MatType>
 bool mat2_ssn(const arma::vec &u, const MatType &A, double lam1, double lam2,
-              const GroupStruct &gs, double sig, arma::mat &V2, MatType &D,
-              uword &sp_dim) {
-  if (!build_woodbury_D(u, A, lam1, lam2, gs, sig, D, sp_dim)) {
+              const GroupStruct &gs, double sig, arma::mat &V2, MatType &D) {
+  if (!build_woodbury_D(u, A, lam1, lam2, gs, sig, D)) {
     return false;
   }
-  V2 = D.t() * D;
+  V2 = gram(D);
   V2.diag() += 1;
   return true;
 }
+
+} // namespace
 
 // With `center`, A is implicitly replaced by HA, where H = I - 11'/n removes
 // column means. HA itself is never formed (it would densify a sparse A): each
@@ -164,8 +251,7 @@ List conjgrad_linsolver(const MatType &A, const arma::vec &rhs,
 
   if (solver == 1) {
     arma::mat V;
-    arma::vec proj2pv, prox1u;
-    mat_ssn(u, A, lam1, lam2, gs, sig, V, proj2pv, prox1u);
+    mat_ssn(u, A, lam1, lam2, gs, sig, V);
     if (center) {
       // V = I + AMA' becomes HVH + 11'/n = I + HAMA'H.
       rowvec col_means = mean(V, 0);
@@ -181,8 +267,7 @@ List conjgrad_linsolver(const MatType &A, const arma::vec &rhs,
   if (solver == 2) {
     arma::mat V2;
     MatType D;
-    uword sp_dim;
-    if (mat2_ssn(u, A, lam1, lam2, gs, sig, V2, D, sp_dim)) {
+    if (mat2_ssn(u, A, lam1, lam2, gs, sig, V2, D)) {
       arma::vec rhstmp = D.t() * rhs;
       if (center) {
         // (HD)'(HD) = D'D - n * d * d', with d the column means of D.
@@ -200,8 +285,7 @@ List conjgrad_linsolver(const MatType &A, const arma::vec &rhs,
 
   if (solver == 3) {
     MatType D;
-    uword sp_dim;
-    if (!build_woodbury_D(u, A, lam1, lam2, gs, sig, D, sp_dim)) {
+    if (!build_woodbury_D(u, A, lam1, lam2, gs, sig, D)) {
       dy = rhs;
       solve_ok = 1;
     } else {

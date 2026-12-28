@@ -66,8 +66,8 @@ test_that("Woodbury solvers (2 and 3) match solver 1 for sparse and dense A", {
   gs_list <- sglssnal:::group_structure(p, group, rep(1, 4))
   par <- list(tol = 1e-10, maxit = 5000, precond = 0)
 
-  # density only drives the dispatch here: n + 1 selects solver 1 (which
-  # doesn't use the Woodbury factor), 0 selects solver 2, 9000 solver 3.
+  # density only drives the dispatch here: n + 1 selects solver 1, 0 selects
+  # solver 2, 9000 solver 3.
   solve_with <- function(interface, A, density) {
     r <- interface(
       A, rhs, u, 0.1, 0.2, gs_list, density = density, sig = 1, par = par
@@ -134,5 +134,53 @@ test_that("center = TRUE matches solving with an explicitly centered A", {
     )$dy
     expect_equal(dense, expected, tolerance = 1e-8)
     expect_equal(sparse, expected, tolerance = 1e-8)
+  }
+})
+
+test_that("every solver matches a Newton matrix built directly from its definition", {
+  set.seed(5)
+  n <- 150
+  p <- 40
+  # Unequal, interleaved groups: the columns of a group are not contiguous.
+  group <- rep(c(3, 1, 2, 1, 4, 3, 3, 1), length.out = p)
+  pfgroup <- c(1, 2, 0.5, 10) # the last group is shrunk to zero
+  gs_list <- sglssnal:::group_structure(p, group, pfgroup)
+  A_sp <- Matrix::rsparsematrix(n, p, density = 0.2)
+  A <- as.matrix(A_sp)
+  rhs <- rnorm(n)
+  u <- rnorm(p)
+  lam1 <- 0.3
+  lam2 <- 0.4
+  sig <- 1.7
+  par <- list(tol = 1e-12, maxit = 5000, precond = 0)
+
+  # I + sig * A J A', where J is the Jacobian of the prox at u.
+  v <- sign(u) * pmax(abs(u) - lam1, 0)
+  newton <- diag(n)
+  num_active <- 0
+  for (g in 1:4) {
+    idx <- which(group == g & v != 0)
+    grp_norm <- sqrt(sum(v[idx]^2))
+    weight <- lam2 * pfgroup[g]
+    if (grp_norm > weight) {
+      num_active <- num_active + 1
+      jac <- (1 - weight / grp_norm) * diag(length(idx)) +
+        weight / grp_norm^3 * tcrossprod(v[idx])
+      newton <- newton + sig * A[, idx] %*% jac %*% t(A[, idx])
+    }
+  }
+  expect_equal(num_active, 3)
+  expected <- solve(newton, rhs)
+
+  # density n + 1 selects solver 1, 0 solver 2 and 9000 solver 3.
+  for (density in c(n + 1L, 0L, 9000L)) {
+    dense <- sglssnal:::conjgrad_linsolver_interface_dense(
+      A, rhs, u, lam1, lam2, gs_list, density, sig, par
+    )$dy
+    sparse <- sglssnal:::conjgrad_linsolver_interface(
+      A_sp, rhs, u, lam1, lam2, gs_list, density, sig, par
+    )$dy
+    expect_equal(as.numeric(dense), expected, tolerance = 1e-8)
+    expect_equal(as.numeric(sparse), expected, tolerance = 1e-8)
   }
 })
