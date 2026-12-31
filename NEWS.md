@@ -13,6 +13,10 @@
   fit with an intercept had more than one lambda.
 * `sglssnal()` is faster, most of all for sparse `A` and for dense `A` with many
   active groups. Solutions are unchanged.
+* `sglssnal()` is faster still for a dense `A` with many more rows than columns,
+  which it now replaces by an equivalent problem with about as many rows as `A`
+  has columns, and for a sparse `A`, where it now solves well-conditioned Newton
+  systems iteratively.
 * `sglssnal()` no longer fails with "eigen decomposition failed" when `A` has a
   single column or rank one.
 

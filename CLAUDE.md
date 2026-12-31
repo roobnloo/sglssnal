@@ -62,19 +62,21 @@ checks one of four `stopopt` stopping criteria) calls
 per outer iteration, which calls `conjgrad_linsolver` for the Newton
 direction. It picks one of three solver modes based on `n` and the active-set
 size (`nnz` of the current primal iterate, not `A`'s own sparsity). All three
-start from the same factor `D` (`build_woodbury_D`, stored as `MatType`, so
-sparse only when `A` is), and the Newton matrix is `I + D D^T`. Mode 1
-builds that dense `n x n` system via `mat_ssn` and solves it with `arma::solve`;
-mode 2 builds a dense, reduced Woodbury system via `mat2_ssn`; mode 3 (the
+work with the same factor `D = A_J M^{1/2}` (`A_J` the active columns, `M` the
+generalized Jacobian of the prox, one identity-plus-rank-one block per group;
+see `ActiveSet`), and the Newton matrix is `I + D D^T`. Mode 1
+builds that dense `n x n` system and solves it with `arma::solve`;
+mode 2 builds the dense, reduced Woodbury system `I + D^T D`; mode 3 (the
 large/dense regime, matching the `conjgrad`-flavored naming) never
 materializes either and instead runs `psqmrGL` — a hand-ported preconditioned
-symmetric QMR, genuinely iterative and matrix-free — against a closure over
-`D`. Modes 1 and 2's dense systems aren't a
+symmetric QMR, genuinely iterative and matrix-free. For a sparse `A`, mode 2
+first gives `psqmrGL` a capped number of iterations worth about as much as the
+factorization (`max_trial_iterations`), and factorizes only if that fails.
+Modes 1 and 2's dense systems aren't a
 sparsity leak from `A`: they're Gram-type objects (`D D^T`, `D^T D`)
 that are generically dense even when `A` itself is sparse, so storing them
-sparse would buy nothing. `build_woodbury_D` writes a sparse `D`'s compressed
-columns directly: assigning column blocks to an `arma::sp_mat` copies the whole
-matrix each time. `findstep_impl` does the line search.
+sparse would buy nothing. A sparse `A`'s active columns are read in place
+(`SparseColumns`); `D` is never formed for them. `findstep_impl` does the line search.
 `norm_ops.cpp` (`proximal_l1`, `proximal_l2`,
 `projection_l2`, `proximal_combo`, `group_l2_norm`, `cardcal`) supplies the
 prox/projection primitives — `proximal_combo` in particular implements the
@@ -110,6 +112,13 @@ of its three solver modes. The Lipschitz constant (`Lip`, needed by the outer lo
 computed by `compute_lip()` (`R/lipschitz.R`) from the preprocessed `A`: from
 the smaller Gram matrix for a dense `A`, and matrix-free for a sparse one (with
 the centering applied implicitly when there is an intercept).
+
+**A tall dense `A` is compressed first.** When `should_compress()`
+(`R/compress_rows.R`) says so, the preprocessed `A` and `b` are replaced by the
+`R` factor of `cbind(A, b)`, which has about `p` rows and the same inner
+products, so the solver takes the same steps. The new rows are no longer
+observations: the solver runs with `intercept = FALSE` (centering is already
+done), and `y` is mapped back to length `n` at the end.
 
 **Lambda path = warm-started loop, not a single call.** `sglssnal()` always
 fits a full descending path of lambda values (auto-generated from

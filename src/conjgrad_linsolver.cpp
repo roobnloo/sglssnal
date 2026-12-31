@@ -12,16 +12,44 @@ using namespace arma;
 
 namespace {
 
-// The active columns of A (those with a nonzero prox1u entry, in a group that
-// survives the group-level shrinkage), stored group by group.
+// The active part of the generalized Jacobian of the prox. The Newton matrix is
+// I + A_J M A_J^T, where J holds the active columns (those with a nonzero
+// prox1u entry, in a group that survives the group-level shrinkage) and M has
+// one block per group:
+//
+//   M_G = sig * ((1 - shrink) * I + shrink * v v^T),   |v| = 1.
+//
+// Its square root M_G^{1/2} = scale * I + dir dir^T is just as cheap to apply.
+// Every solver below works with D = A_J M^{1/2}, for which the Newton matrix
+// is I + D D^T, so D needs no columns beyond the active ones.
 struct ActiveSet {
-  std::vector<uword> cols;      // column ids into A
-  std::vector<double> scale;    // weight of each active column in D
-  std::vector<double> grp_coef; // weight of each active column in A_G * v_G
+  std::vector<uword> cols;      // column ids into A, group by group
+  std::vector<double> dir;      // one entry per active column
+  std::vector<double> scale;    // one entry per active group
   std::vector<uword> grp_start; // offsets into cols; one past the end is last
 
   uword num_cols() const { return cols.size(); }
-  uword num_groups() const { return grp_start.size() - 1; }
+  uword num_groups() const { return scale.size(); }
+
+  // Overwrites each column of W with M^{1/2} times it.
+  void apply_root(mat &W) const {
+    for (uword c = 0; c < W.n_cols; c++) {
+      double *w = W.colptr(c);
+      for (uword k = 0; k < num_groups(); k++) {
+        double along = 0;
+        for (uword j = grp_start[k]; j < grp_start[k + 1]; j++) {
+          along += dir[j] * w[j];
+        }
+        for (uword j = grp_start[k]; j < grp_start[k + 1]; j++) {
+          w[j] = scale[k] * w[j] + along * dir[j];
+        }
+      }
+    }
+  }
+  vec root_times(vec w) const {
+    apply_root(w);
+    return w;
+  }
 };
 
 ActiveSet find_active_set(const arma::vec &u, double lam1, double lam2,
@@ -37,178 +65,227 @@ ActiveSet find_active_set(const arma::vec &u, double lam1, double lam2,
     if (grp_norms(k) == 0) {
       continue;
     }
-    // cw < grp_norms(k), so shrink < 1 and the square root is safe.
+    // cw < grp_norms(k), so shrink < 1 and both square roots are safe.
     double shrink = lam2 * gs.ind(2, k) / grp_norms(k);
     double scale = std::sqrt(sig * (1 - shrink));
-    double grp_scale = std::sqrt(sig * shrink) / grp_norms(k);
+    double dir_scale = std::sqrt(std::sqrt(sig) - scale) / grp_norms(k);
 
     uword last = gs.ind(1, k);
     for (uword e = gs.ind(0, k); e <= last; e++) {
       uword col = gs.elem_ids(e);
       if (prox1u(col) != 0) {
         active.cols.push_back(col);
-        active.scale.push_back(scale);
-        active.grp_coef.push_back(grp_scale * prox1u(col));
+        active.dir.push_back(dir_scale * prox1u(col));
       }
     }
+    active.scale.push_back(scale);
     active.grp_start.push_back(active.cols.size());
   }
   return active;
 }
 
-void fill_woodbury_D(const mat &A, const ActiveSet &active, mat &D) {
-  uword num_cols = active.num_cols();
-  D.zeros(A.n_rows, num_cols + active.num_groups());
+// The active columns A_J. For a dense A they are copied into one block, so
+// that products with them are single BLAS calls. For a sparse A they are read
+// in place.
+class DenseColumns {
+public:
+  DenseColumns(const mat &A, const ActiveSet &active)
+      : AJ(A.cols(uvec(active.cols))) {}
 
+  vec times(const vec &w) const { return AJ * w; }
+  vec trans_times(const vec &r) const { return AJ.t() * r; }
+  mat gram() const { return AJ.t() * AJ; }
+
+private:
+  mat AJ;
+};
+
+// A_J M A_J^T, by way of D itself. Skips DenseColumns, whose copy of A_J would
+// be one more large block to fill.
+mat outer(const mat &A, const ActiveSet &active) {
+  uword n = A.n_rows;
+  mat D(n, active.num_cols());
+  vec combined(n);
   for (uword k = 0; k < active.num_groups(); k++) {
-    double *grp_col = D.colptr(num_cols + k);
-    for (uword j = active.grp_start[k]; j < active.grp_start[k + 1]; j++) {
-      const double *a = A.colptr(active.cols[j]);
-      double *d = D.colptr(j);
-      double scale = active.scale[j];
-      double coef = active.grp_coef[j];
-      for (uword i = 0; i < A.n_rows; i++) {
-        d[i] = scale * a[i];
-        grp_col[i] += coef * a[i];
-      }
+    uword start = active.grp_start[k], end = active.grp_start[k + 1];
+    combined.zeros();
+    for (uword j = start; j < end; j++) {
+      combined += active.dir[j] * A.col(active.cols[j]);
+    }
+    for (uword j = start; j < end; j++) {
+      D.col(j) =
+          active.scale[k] * A.col(active.cols[j]) + active.dir[j] * combined;
     }
   }
+  return D * D.t();
 }
 
-// Writes D's compressed columns in one pass. Assigning blocks of columns to an
-// sp_mat instead would copy the whole matrix on every assignment.
-void fill_woodbury_D(const sp_mat &A, const ActiveSet &active, sp_mat &D) {
-  uword num_cols = active.num_cols();
-  uword num_groups = active.num_groups();
-  A.sync();
-
-  uword nnz = 0;
-  for (uword col : active.cols) {
-    nnz += A.col_ptrs[col + 1] - A.col_ptrs[col];
+class SparseColumns {
+public:
+  SparseColumns(const sp_mat &A, const ActiveSet &active)
+      : A(A), cols(active.cols) {
+    A.sync();
   }
 
-  // A group's column has at most as many nonzeros as its members combined.
-  std::vector<uword> row_ids, col_ptrs;
-  std::vector<double> values;
-  row_ids.reserve(2 * nnz);
-  values.reserve(2 * nnz);
-  col_ptrs.reserve(num_cols + num_groups + 1);
-  col_ptrs.push_back(0);
+  uword num_cols() const { return cols.size(); }
 
-  for (uword j = 0; j < num_cols; j++) {
-    uword col = active.cols[j];
-    for (uword e = A.col_ptrs[col]; e < A.col_ptrs[col + 1]; e++) {
-      row_ids.push_back(A.row_indices[e]);
-      values.push_back(active.scale[j] * A.values[e]);
+  uword nnz() const {
+    uword total = 0;
+    for (uword col : cols) {
+      total += A.col_ptrs[col + 1] - A.col_ptrs[col];
     }
-    col_ptrs.push_back(row_ids.size());
+    return total;
   }
 
-  std::vector<double> grp_col(A.n_rows, 0.0);
-  std::vector<char> seen(A.n_rows, 0);
-  std::vector<uword> grp_rows;
-  for (uword k = 0; k < num_groups; k++) {
-    grp_rows.clear();
-    for (uword j = active.grp_start[k]; j < active.grp_start[k + 1]; j++) {
-      uword col = active.cols[j];
+  // Number of updates gram() makes.
+  double gram_updates() const {
+    std::vector<uword> row_nnz(A.n_rows, 0);
+    double total = 0;
+    for (uword col : cols) {
       for (uword e = A.col_ptrs[col]; e < A.col_ptrs[col + 1]; e++) {
+        total += ++row_nnz[A.row_indices[e]];
+      }
+    }
+    return total;
+  }
+
+  vec times(const vec &w) const {
+    vec out = zeros(A.n_rows);
+    for (uword j = 0; j < cols.size(); j++) {
+      add_column(j, w[j], out.memptr());
+    }
+    return out;
+  }
+
+  vec trans_times(const vec &r) const {
+    vec out(cols.size());
+    for (uword j = 0; j < cols.size(); j++) {
+      double total = 0;
+      for (uword e = A.col_ptrs[cols[j]]; e < A.col_ptrs[cols[j] + 1]; e++) {
+        total += A.values[e] * r[A.row_indices[e]];
+      }
+      out[j] = total;
+    }
+    return out;
+  }
+
+  // A_J^T A_J is generically dense even for a sparse A, so it is accumulated
+  // straight into dense storage.
+  mat gram() const {
+    // The entries of A_J by row, in increasing order of column.
+    std::vector<uword> row_start(A.n_rows + 1, 0);
+    for (uword col : cols) {
+      for (uword e = A.col_ptrs[col]; e < A.col_ptrs[col + 1]; e++) {
+        row_start[A.row_indices[e] + 1]++;
+      }
+    }
+    for (uword i = 0; i < A.n_rows; i++) {
+      row_start[i + 1] += row_start[i];
+    }
+    std::vector<uword> row_end(row_start.begin(), row_start.end() - 1);
+    std::vector<uword> entry_col(row_start.back());
+    std::vector<double> entry_value(row_start.back());
+
+    mat G = zeros(cols.size(), cols.size());
+    for (uword j = 0; j < cols.size(); j++) {
+      double *g = G.colptr(j);
+      for (uword e = A.col_ptrs[cols[j]]; e < A.col_ptrs[cols[j] + 1]; e++) {
         uword row = A.row_indices[e];
-        if (!seen[row]) {
-          seen[row] = 1;
-          grp_rows.push_back(row);
+        double a = A.values[e];
+        entry_col[row_end[row]] = j;
+        entry_value[row_end[row]] = a;
+        row_end[row]++;
+        // Only columns up to j are filled in so far: the upper triangle.
+        for (uword f = row_start[row]; f < row_end[row]; f++) {
+          g[entry_col[f]] += a * entry_value[f];
         }
-        grp_col[row] += active.grp_coef[j] * A.values[e];
       }
     }
-    std::sort(grp_rows.begin(), grp_rows.end());
-    for (uword row : grp_rows) {
-      row_ids.push_back(row);
-      values.push_back(grp_col[row]);
-      grp_col[row] = 0;
-      seen[row] = 0;
-    }
-    col_ptrs.push_back(row_ids.size());
+    return symmatu(G);
   }
 
-  D = sp_mat(uvec(row_ids), uvec(col_ptrs), vec(values), A.n_rows,
-             num_cols + num_groups);
-}
-
-// Builds the factor D (n x sp_dim) that all three solvers share. The Newton
-// matrix is I + D D^T (solver 1), and by the Woodbury formula it can be solved
-// through the reduced system I + D^T D, either directly (solver 2) or
-// iteratively via matrix-free matvecs (solver 3). Returns false (matching
-// MATLAB's inverted-"id_yes" convention) when there's no active correction
-// to apply, i.e. the Newton system is just the identity.
-//
-// D is made of scaled columns of A plus one column A_G * v_G per active
-// group, so it is as dense as A is. It is therefore stored as MatType: a
-// dense D held in an sp_mat makes every product with it needlessly slow, and
-// a sparse D held in a mat gives up A's sparsity.
-template <typename MatType>
-bool build_woodbury_D(const arma::vec &u, const MatType &A, double lam1,
-                      double lam2, const GroupStruct &gs, double sig,
-                      MatType &D) {
-  ActiveSet active = find_active_set(u, lam1, lam2, gs, sig);
-  if (active.num_cols() == 0) {
-    return false;
-  }
-  fill_woodbury_D(A, active, D);
-  return true;
-}
-
-// X^T X as a dense matrix. It is generically dense even for a sparse X, so the
-// sparse version accumulates straight into dense storage.
-mat gram(const mat &X) { return X.t() * X; }
-
-mat gram(const sp_mat &X) {
-  sp_mat Xt = X.t();
-  X.sync();
-  Xt.sync();
-  mat G = zeros(X.n_cols, X.n_cols);
-  for (uword j = 0; j < X.n_cols; j++) {
-    double *g = G.colptr(j);
-    for (uword e = X.col_ptrs[j]; e < X.col_ptrs[j + 1]; e++) {
-      uword row = X.row_indices[e];
-      double x = X.values[e];
-      // Row indices are sorted, so this visits the upper triangle only.
-      for (uword f = Xt.col_ptrs[row]; f < Xt.col_ptrs[row + 1]; f++) {
-        uword i = Xt.row_indices[f];
-        if (i > j) {
-          break;
+  // A_J M A_J^T, as the sum over groups of scale^2 A_G A_G^T and a rank-one
+  // term, neither of which fills in more than the rows A_G touches.
+  mat outer(const ActiveSet &active) const {
+    mat V = zeros(A.n_rows, A.n_rows);
+    vec combined = zeros(A.n_rows);
+    std::vector<char> seen(A.n_rows, 0);
+    std::vector<uword> rows;
+    for (uword k = 0; k < active.num_groups(); k++) {
+      double scale = active.scale[k];
+      double dir_sq = 0;
+      rows.clear();
+      for (uword j = active.grp_start[k]; j < active.grp_start[k + 1]; j++) {
+        dir_sq += active.dir[j] * active.dir[j];
+        uword start = A.col_ptrs[cols[j]], end = A.col_ptrs[cols[j] + 1];
+        for (uword e = start; e < end; e++) {
+          uword row = A.row_indices[e];
+          if (!seen[row]) {
+            seen[row] = 1;
+            rows.push_back(row);
+          }
+          double *v = V.colptr(row);
+          double a = scale * scale * A.values[e];
+          // Row indices are sorted, so this visits the upper triangle only.
+          for (uword f = start; f <= e; f++) {
+            v[A.row_indices[f]] += a * A.values[f];
+          }
         }
-        g[i] += x * Xt.values[f];
+        add_column(j, active.dir[j], combined.memptr());
+      }
+      // (scale I + d d^T)^2 = scale^2 I + (2 scale + |d|^2) d d^T
+      double weight = 2 * scale + dir_sq;
+      for (uword row : rows) {
+        double *v = V.colptr(row);
+        double a = weight * combined[row];
+        for (uword other : rows) {
+          if (other <= row) {
+            v[other] += a * combined[other];
+          }
+        }
+      }
+      for (uword row : rows) {
+        combined[row] = 0;
+        seen[row] = 0;
       }
     }
+    return symmatu(V);
   }
-  return symmatu(G);
+
+private:
+  void add_column(uword j, double weight, double *out) const {
+    for (uword e = A.col_ptrs[cols[j]]; e < A.col_ptrs[cols[j] + 1]; e++) {
+      out[A.row_indices[e]] += weight * A.values[e];
+    }
+  }
+
+  const sp_mat &A;
+  const std::vector<uword> &cols;
+};
+
+mat outer(const sp_mat &A, const ActiveSet &active) {
+  return SparseColumns(A, active).outer(active);
 }
 
-// X X^T as a dense matrix.
-mat outer_gram(const mat &X) { return X * X.t(); }
-mat outer_gram(const sp_mat &X) { return gram(sp_mat(X.t())); }
-
-template <typename MatType>
-void mat_ssn(const arma::vec &u, const MatType &A, double lam1, double lam2,
-             const GroupStruct &gs, double sig, arma::mat &V) {
-  MatType D;
-  if (!build_woodbury_D(u, A, lam1, lam2, gs, sig, D)) {
-    V = eye(A.n_rows, A.n_rows);
-    return;
-  }
-  V = outer_gram(D);
-  V.diag() += 1;
+DenseColumns active_columns(const mat &A, const ActiveSet &active) {
+  return DenseColumns(A, active);
+}
+SparseColumns active_columns(const sp_mat &A, const ActiveSet &active) {
+  return SparseColumns(A, active);
 }
 
-template <typename MatType>
-bool mat2_ssn(const arma::vec &u, const MatType &A, double lam1, double lam2,
-              const GroupStruct &gs, double sig, arma::mat &V2, MatType &D) {
-  if (!build_woodbury_D(u, A, lam1, lam2, gs, sig, D)) {
-    return false;
-  }
-  V2 = gram(D);
-  V2.diag() += 1;
-  return true;
+// How many iterations of the iterative solver cost about as much as solving
+// the reduced system directly, or 0 if trying it first is not worthwhile.
+// Only a sparse A makes an iteration cheap enough to be worth a try.
+int max_trial_iterations(const DenseColumns &) { return 0; }
+
+int max_trial_iterations(const SparseColumns &AJ) {
+  double k = AJ.num_cols();
+  // In units of one update of a sparse product. An entry of the factorization
+  // is much cheaper, since it runs in BLAS.
+  double iteration = 2.0 * AJ.nnz() + 10 * k;
+  double direct = AJ.gram_updates() + k * k + k * k * k / 100;
+  return direct < 5 * iteration ? 0 : std::min(500.0, direct / iteration);
 }
 
 } // namespace
@@ -245,66 +322,80 @@ List conjgrad_linsolver(const MatType &A, const arma::vec &rhs,
     solver = 3;
   }
 
-  arma::vec dy;
+  arma::vec dy = rhs;
   arma::vec resnrm = {0.0};
-  int solve_ok = 0;
+  int solve_ok = 1;
 
-  if (solver == 1) {
-    arma::mat V;
-    mat_ssn(u, A, lam1, lam2, gs, sig, V);
-    if (center) {
-      // V = I + AMA' becomes HVH + 11'/n = I + HAMA'H.
-      rowvec col_means = mean(V, 0);
-      double grand_mean = mean(col_means);
-      V.each_row() -= col_means;
-      V.each_col() -= col_means.t();
-      V += grand_mean + 1.0 / n;
-    }
-    dy = solve(V, rhs, solve_opts::likely_sympd);
-    solve_ok = 1;
-  }
-
-  if (solver == 2) {
-    arma::mat V2;
-    MatType D;
-    if (mat2_ssn(u, A, lam1, lam2, gs, sig, V2, D)) {
-      arma::vec rhstmp = D.t() * rhs;
+  ActiveSet active = find_active_set(u, lam1, lam2, gs, sig);
+  // With no active columns the Newton matrix is just the identity.
+  if (active.num_cols() > 0) {
+    if (solver == 1) {
+      arma::mat V = outer(A, active);
+      V.diag() += 1;
       if (center) {
-        // (HD)'(HD) = D'D - n * d * d', with d the column means of D.
-        arma::vec d_mean = D.t() * ones<vec>(n) / n;
-        V2 -= n * d_mean * d_mean.t();
+        // V = I + AMA' becomes HVH + 11'/n = I + HAMA'H.
+        rowvec col_means = mean(V, 0);
+        double grand_mean = mean(col_means);
+        V.each_row() -= col_means;
+        V.each_col() -= col_means.t();
+        V += grand_mean + 1.0 / n;
       }
-      dy = solve(V2, rhstmp, solve_opts::likely_sympd);
-      dy = D * dy;
-      dy = rhs - dy;
+      dy = solve(V, rhs, solve_opts::likely_sympd);
     } else {
-      dy = rhs;
-    }
-    solve_ok = 1;
-  }
+      auto AJ = active_columns(A, active);
+      arma::vec rhs_reduced = active.root_times(AJ.trans_times(rhs));
+      arma::vec w;
 
-  if (solver == 3) {
-    MatType D;
-    if (!build_woodbury_D(u, A, lam1, lam2, gs, sig, D)) {
-      dy = rhs;
-      solve_ok = 1;
-    } else {
-      arma::vec rhstmp = D.t() * rhs;
-      // Never materializes anything larger than the D built above -- the
-      // whole point of this path. Reduced system is D^T D + I, applied
-      // matrix-free.
-      MatVecFun Afun = [&D, center](const arma::vec &x) -> arma::vec {
-        arma::vec Dx = D * x;
-        if (center) {
-          Dx -= mean(Dx);
-        }
-        return x + D.t() * Dx;
+      // Solves the reduced system I + D^T D by matrix-free iterations.
+      auto iterate = [&](List &pcg_par) {
+        MatVecFun Afun = [&](const arma::vec &x) -> arma::vec {
+          arma::vec Dx = AJ.times(active.root_times(x));
+          if (center) {
+            Dx -= mean(Dx);
+          }
+          return x + active.root_times(AJ.trans_times(Dx));
+        };
+        List result = psqmrGL(Afun, rhs_reduced, pcg_par);
+        w = as<arma::vec>(result["x"]);
+        resnrm = as<arma::vec>(result["resnrm"]);
+        solve_ok = as<int>(result["solve_ok"]);
       };
-      List psqmr_result = psqmrGL(Afun, rhstmp, par);
-      arma::vec dy_reduced = as<arma::vec>(psqmr_result["x"]);
-      resnrm = as<arma::vec>(psqmr_result["resnrm"]);
-      solve_ok = as<int>(psqmr_result["solve_ok"]);
-      dy = rhs - D * dy_reduced;
+
+      if (solver == 3) {
+        iterate(par);
+      } else {
+        // Well-conditioned systems, which are common for a sparse A, take far
+        // fewer iterations than a factorization is worth. If this one does
+        // not, neither will the rest of the solve at this lambda.
+        bool solved = false;
+        bool give_up = par.containsElementNamed("skip_trial") &&
+                       as<bool>(par["skip_trial"]);
+        int trial = give_up ? 0 : max_trial_iterations(AJ);
+        if (trial > 0) {
+          List trial_par = clone(par);
+          trial_par["maxit"] = trial;
+          iterate(trial_par);
+          solved = solve_ok == 1;
+          par["skip_trial"] = !solved;
+        }
+        if (!solved) {
+          arma::mat V2 = AJ.gram();
+          if (center) {
+            // (HA)'(HA) = A'A - n * a * a', with a the column means of A.
+            arma::vec col_means = AJ.trans_times(ones<vec>(n)) / n;
+            V2 -= n * col_means * col_means.t();
+          }
+          // M^{1/2} V2 M^{1/2}, one side at a time.
+          active.apply_root(V2);
+          inplace_trans(V2);
+          active.apply_root(V2);
+          V2.diag() += 1;
+          w = solve(V2, rhs_reduced, solve_opts::likely_sympd);
+          resnrm = {0.0};
+          solve_ok = 1;
+        }
+      }
+      dy = rhs - AJ.times(active.root_times(w));
     }
   }
 
