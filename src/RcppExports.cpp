@@ -11,6 +11,29 @@ Rcpp::Rostream<true>&  Rcpp::Rcout = Rcpp::Rcpp_cout_get();
 Rcpp::Rostream<false>& Rcpp::Rcerr = Rcpp::Rcpp_cerr_get();
 #endif
 
+// householder_qr
+Rcpp::List householder_qr(const Rcpp::NumericMatrix& X);
+RcppExport SEXP _sglssnal_householder_qr(SEXP XSEXP) {
+BEGIN_RCPP
+    Rcpp::RObject rcpp_result_gen;
+    Rcpp::RNGScope rcpp_rngScope_gen;
+    Rcpp::traits::input_parameter< const Rcpp::NumericMatrix& >::type X(XSEXP);
+    rcpp_result_gen = Rcpp::wrap(householder_qr(X));
+    return rcpp_result_gen;
+END_RCPP
+}
+// apply_q
+Rcpp::NumericMatrix apply_q(const Rcpp::List& fact, const Rcpp::NumericMatrix& Y);
+RcppExport SEXP _sglssnal_apply_q(SEXP factSEXP, SEXP YSEXP) {
+BEGIN_RCPP
+    Rcpp::RObject rcpp_result_gen;
+    Rcpp::RNGScope rcpp_rngScope_gen;
+    Rcpp::traits::input_parameter< const Rcpp::List& >::type fact(factSEXP);
+    Rcpp::traits::input_parameter< const Rcpp::NumericMatrix& >::type Y(YSEXP);
+    rcpp_result_gen = Rcpp::wrap(apply_q(fact, Y));
+    return rcpp_result_gen;
+END_RCPP
+}
 // conjgrad_linsolver_interface
 List conjgrad_linsolver_interface(const arma::sp_mat& A, const arma::vec& rhs, const arma::vec& u, double lam1, double lam2, const List& gs_list, int density, double sig, List par, bool center);
 RcppExport SEXP _sglssnal_conjgrad_linsolver_interface(SEXP ASEXP, SEXP rhsSEXP, SEXP uSEXP, SEXP lam1SEXP, SEXP lam2SEXP, SEXP gs_listSEXP, SEXP densitySEXP, SEXP sigSEXP, SEXP parSEXP, SEXP centerSEXP) {
@@ -93,6 +116,8 @@ END_RCPP
 }
 
 static const R_CallMethodDef CallEntries[] = {
+    {"_sglssnal_householder_qr", (DL_FUNC) &_sglssnal_householder_qr, 1},
+    {"_sglssnal_apply_q", (DL_FUNC) &_sglssnal_apply_q, 2},
     {"_sglssnal_conjgrad_linsolver_interface", (DL_FUNC) &_sglssnal_conjgrad_linsolver_interface, 10},
     {"_sglssnal_conjgrad_linsolver_interface_dense", (DL_FUNC) &_sglssnal_conjgrad_linsolver_interface_dense, 10},
     {"_sglssnal_sglssnal_main_interface", (DL_FUNC) &_sglssnal_sglssnal_main_interface, 10},

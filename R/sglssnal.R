@@ -178,21 +178,7 @@ sglssnal <- function(
   # Prepare matrices for storing results
   x_mat <- matrix(0, nrow = p, ncol = nlambda)
   x0_vec <- numeric(nlambda)
-  y_mat <- matrix(0, nrow = n, ncol = nlambda)
   z_mat <- matrix(0, nrow = p, ncol = nlambda)
-
-  if (is.null(Lip)) {
-    tstartLip <- Sys.time()
-    # A dense A has already been centered above.
-    Lip <- compute_lip(A, center = intercept && inherits(A, "sparseMatrix"))
-
-    if (verbose >= 2L) {
-      message(sprintf(
-        "\n Lip = %3.2e, time = %3.2f",
-        Lip, as.numeric(difftime(Sys.time(), tstartLip, units = "secs"))
-      ))
-    }
-  }
 
   # Initialize warm start variables
   y <- rep(0, n)
@@ -208,6 +194,40 @@ sglssnal <- function(
       stop(sprintf(
         "y0, z0, and x0 must have dimensions %d, %d, and %d respectively.",
         n, p, p
+      ))
+    }
+  }
+
+  vnames <- colnames(A)
+  if (is.null(vnames)) {
+    vnames <- paste("V", seq_len(p), sep = "")
+  }
+
+  # From here on, a tall dense A is replaced by an equivalent one with about
+  # p rows. The solver must then not center A, which has already been done: the
+  # means of the new rows have no meaning.
+  center <- intercept
+  expand_y <- identity
+  if (is.matrix(A) && should_compress(n, p, nlambda)) {
+    # Dual feasibility for the unpenalized intercept is sum(y) = 0.
+    small <- compress_rows(A, b, if (intercept) y - mean(y) else y)
+    A <- small$A
+    b <- small$b
+    y <- small$y
+    center <- FALSE
+    expand_y <- small$expand
+  }
+  y_mat <- matrix(0, nrow = length(b), ncol = nlambda)
+
+  if (is.null(Lip)) {
+    tstartLip <- Sys.time()
+    # A dense A has already been centered above.
+    Lip <- compute_lip(A, center = intercept && inherits(A, "sparseMatrix"))
+
+    if (verbose >= 2L) {
+      message(sprintf(
+        "\n Lip = %3.2e, time = %3.2f",
+        Lip, as.numeric(difftime(Sys.time(), tstartLip, units = "secs"))
       ))
     }
   }
@@ -253,11 +273,11 @@ sglssnal <- function(
     result <- NULL
     if (inherits(A, "sparseMatrix")) {
       result <- sglssnal_main_interface(
-        A, b, lambda1, lambda2, gs, parmain, y, z, x, intercept
+        A, b, lambda1, lambda2, gs, parmain, y, z, x, center
       )
     } else {
       result <- sglssnal_main_interface_dense(
-        A, b, lambda1, lambda2, gs, parmain, y, z, x, intercept
+        A, b, lambda1, lambda2, gs, parmain, y, z, x, center
       )
     }
 
@@ -308,7 +328,7 @@ sglssnal <- function(
       maxfeas = maxfeas,
       nnz = runhist_main$nnz,
       msg = msg,
-      mse = mean((as.numeric(b - A %*% x) - result$intercept)^2)
+      mse = sum((as.numeric(b - A %*% x) - result$intercept)^2) / n
     )
 
     if (verbose >= 2L) {
@@ -329,10 +349,6 @@ sglssnal <- function(
   }
 
   stepnames <- paste("s", seq_len(nlambda) - 1, sep = "")
-  vnames <- colnames(A)
-  if (is.null(vnames)) {
-    vnames <- paste("V", seq_len(p), sep = "")
-  }
   dimnames(x_mat) <- list(vnames, stepnames)
   x <- Matrix::drop0(x_mat)
 
@@ -342,7 +358,7 @@ sglssnal <- function(
     obj = all_obj,
     x0 = x0_vec,
     x = x,
-    y = y_mat,
+    y = expand_y(y_mat),
     z = z_mat,
     intercept = intercept,
     info = all_info

@@ -8,7 +8,18 @@ using namespace arma;
 
 namespace {
 
-vec multiply_sparse_x(const sp_mat &A, const vec &x) { return A * x; }
+vec multiply_sparse_x(const sp_mat &A, const vec &x) {
+  A.sync();
+  vec Ax = zeros(A.n_rows);
+  for (uword j = 0; j < A.n_cols; j++) {
+    if (x[j] != 0) {
+      for (uword e = A.col_ptrs[j]; e < A.col_ptrs[j + 1]; e++) {
+        Ax[A.row_indices[e]] += x[j] * A.values[e];
+      }
+    }
+  }
+  return Ax;
+}
 
 // Uses only the columns of A where x is nonzero, which is far cheaper than a
 // full product for the sparse iterates seen along most of a lambda path. Past

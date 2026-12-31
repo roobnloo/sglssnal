@@ -184,3 +184,33 @@ test_that("every solver matches a Newton matrix built directly from its definiti
     expect_equal(as.numeric(sparse), expected, tolerance = 1e-8)
   }
 })
+
+test_that("solver 2 iterates for a sparse A only when that beats factorizing", {
+  set.seed(6)
+  n <- 400
+  p <- 300
+  A <- Matrix::rsparsematrix(n, p, density = 0.02)
+  group <- rep(1:30, each = 10)
+  gs_list <- sglssnal:::group_structure(p, group, rep(1, 30))
+  rhs <- rnorm(n)
+  rhs <- rhs - mean(rhs)
+  u <- rnorm(p)
+  par <- list(tol = 1e-9, maxit = 500, precond = 0)
+
+  # A large sig makes the system too ill-conditioned for a short run of
+  # iterations, so the solver must fall back on the factorization.
+  for (sig in c(0.1, 1e6)) {
+    for (center in c(TRUE, FALSE)) {
+      fit <- function(density) {
+        sglssnal:::conjgrad_linsolver_interface(
+          A, rhs, u, 0.1, 0.2, gs_list, density, sig, par, center = center
+        )
+      }
+      reduced <- fit(0L)
+      direct <- fit(n + 1L)
+      expect_equal(length(reduced$resnrm) > 1, sig == 0.1)
+      expect_equal(reduced$solve_ok, 1L)
+      expect_equal(reduced$dy, direct$dy, tolerance = 1e-6)
+    }
+  }
+})
