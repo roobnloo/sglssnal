@@ -62,7 +62,7 @@
 #' * `z`: Matrix of z dual variables, with each column corresponding to a lambda.
 #' * `info`: List containing information about the optimization process for each lambda.
 #' * `lambda`: Vector of lambda values used.
-#' * `group`: The `group` argument.
+#' * `group`, `pfgroup`, `standardize`: The arguments of the same name.
 #' * `call`: The matched call.
 #' @seealso [print.sglssnal()] and [summary.sglssnal()] to inspect a fit.
 #' @importFrom Rcpp sourceCpp
@@ -372,6 +372,8 @@ sglssnal <- function(
     intercept = intercept,
     info = all_info,
     group = group,
+    pfgroup = pfgroup,
+    standardize = standardize,
     call = call
   )
   class(fit) <- "sglssnal"

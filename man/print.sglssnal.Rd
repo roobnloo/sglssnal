@@ -11,7 +11,7 @@
 
 \method{print}{cv.sglssnal}(x, digits = max(3, getOption("digits") - 3), ...)
 
-\method{summary}{sglssnal}(object, ...)
+\method{summary}{sglssnal}(object, A = NULL, ...)
 
 \method{print}{summary.sglssnal}(x, digits = max(3, getOption("digits") - 3), ...)
 }
@@ -23,6 +23,9 @@
 
 \item{...}{Additional arguments passed to \code{\link[=print.data.frame]{print.data.frame()}} by \code{print()},
 and ignored by \code{summary()}.}
+
+\item{A}{The design matrix that \code{object} was fitted to, to add \code{df}. Fits do
+not store it.}
 }
 \value{
 \code{print()} returns \code{x} invisibly. \code{summary()} returns a list of class
@@ -36,6 +39,12 @@ the solver converged. For a cross-validated fit it shows the selected lambda
 instead. \code{summary()} adds the objective value, relative duality gap, mean
 squared error and time for each lambda and, for a cross-validated fit, the
 cross-validation error.
+
+Given \code{A}, \code{summary()} also estimates the degrees of freedom \code{df} of each fit
+(Vaiter et al. 2012): how strongly the fitted values respond to \code{b}, plus one
+for an intercept. It is usually less than the number of nonzero coefficients,
+because the group penalty shrinks them. Computing it takes a factorization of
+the active columns of \code{A} for each lambda.
 }
 \examples{
 set.seed(1)
@@ -48,6 +57,12 @@ group <- rep(1:4, each = 5)
 fit <- sglssnal(A, b, group, nlambda = 5, alpha = 0.5)
 fit
 summary(fit)
+summary(fit, A = A)
 
 cv.sglssnal(A, b, group, nlambda = 5, alpha = 0.5, nfolds = 3)
+}
+\references{
+Vaiter, S., Deledalle, C., Peyré, G., Fadili, J., & Dossal, C.
+(2012). \emph{The degrees of freedom of the group lasso for a general
+design.} \url{https://arxiv.org/abs/1212.6478}.
 }

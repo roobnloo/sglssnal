@@ -29,7 +29,7 @@
 #' * `y`: Matrix of y dual variables, with each column corresponding to a lambda.
 #' * `z`: Matrix of z dual variables, with each column corresponding to a lambda.
 #' * `info`: List containing information about the optimization process.
-#' * `group`: The `group` argument.
+#' * `group`, `pfgroup`, `standardize`: The arguments of the same name.
 #' * `call`: The matched call.
 #' * `cv_info`: List containing the lambdas, cross-validation errors (`cvm`, the
 #'   squared prediction error summed over all held-out observations), the index
