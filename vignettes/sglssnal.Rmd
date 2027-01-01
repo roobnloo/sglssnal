@@ -47,7 +47,7 @@ bstar <- c(2, -3, rep(0, p - 2)) # only the first group is truly active
 b <- as.numeric(A %*% bstar + rnorm(n, sd = 0.1))
 group <- rep(1:4, each = 5) # 4 groups of 5 columns each
 
-fit <- sglssnal(A, b, group, lambda = 0.3, alpha = 0.5, verbose = 0)
+fit <- sglssnal(A, b, group, lambda = 0.3, alpha = 0.5)
 coef(fit)
 ```
 
@@ -63,7 +63,7 @@ fits a full descending path with `nlambda` values, auto-generated down to
 start for the next, smaller `lambda`:
 
 ```{r}
-fit_path <- sglssnal(A, b, group, nlambda = 10, alpha = 0.5, verbose = 0)
+fit_path <- sglssnal(A, b, group, nlambda = 10, alpha = 0.5)
 dim(coef(fit_path)) # one column per lambda
 fit_path$lambda
 ```
@@ -78,7 +78,7 @@ penalty), matching Simon et al. (2013)'s own real-data examples and the
 cross-validated prediction error:
 
 ```{r}
-cvfit <- cv.sglssnal(A, b, group, nlambda = 10, alpha = 0.5, nfolds = 5, verbose = 0)
+cvfit <- cv.sglssnal(A, b, group, nlambda = 10, alpha = 0.5, nfolds = 5)
 cvfit$cv_info$cv_lambda_id
 coef(cvfit)[, cvfit$cv_info$cv_lambda_id]
 ```
@@ -119,7 +119,7 @@ gene here was assigned to its most-frequently annotated term.
 
 ```{r}
 cv_ribo <- cv.sglssnal(riboflavin$A, riboflavin$b, riboflavin$group,
-  nlambda = 20, lambda_min_ratio = 1e-3, alpha = 0.75, nfolds = 5, verbose = 0
+  nlambda = 20, lambda_min_ratio = 1e-3, alpha = 0.75, nfolds = 5
 )
 best <- cv_ribo$cv_info$cv_lambda_id
 cv_ribo$cv_info$lambda[best]

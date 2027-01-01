@@ -2,6 +2,11 @@
 #' @description Perform cross-validation for the sglssnal algorithm over
 #'   a path of lambda values.
 #' @inheritParams sglssnal
+#' @param verbose How much progress to print while fitting: `0` (default) is
+#'   silent; `1` shows one progress bar over the full fit and the folds; `2` and
+#'   `3` print what [sglssnal()] prints at that level, for the full fit and then
+#'   for each fold. At any level, a single warning is issued if some fits did not
+#'   converge.
 #' @param alpha Mixing parameter determining the relative weight of the \eqn{\ell_1} and
 #'   group \eqn{\ell_2} penalty. Must be in \eqn{[0, 1]}. Default is `0.05`.
 #' @param lambda Vector of lambda parameters to tune. If `NULL`, the
@@ -24,8 +29,12 @@
 #' * `y`: Matrix of y dual variables, with each column corresponding to a lambda.
 #' * `z`: Matrix of z dual variables, with each column corresponding to a lambda.
 #' * `info`: List containing information about the optimization process.
-#' * `cv_info`: List containing the lambdas, cross-validation errors, and
-#'   the index of the optimal lambda.
+#' * `group`: The `group` argument.
+#' * `call`: The matched call.
+#' * `cv_info`: List containing the lambdas, cross-validation errors (`cvm`, the
+#'   squared prediction error summed over all held-out observations), the index
+#'   of the optimal lambda, and the number of folds.
+#' @seealso [print.sglssnal()] and [summary.sglssnal()] to inspect a fit.
 #' @examples
 #' set.seed(1)
 #' n <- 50
@@ -41,9 +50,10 @@
 cv.sglssnal <- function(
   A, b, group, alpha = 0.05, lambda = NULL,
   nlambda = 100, lambda_min_ratio = 1e-4,
-  nfolds = 5, foldid = NULL, verbose = 1L,
+  nfolds = 5, foldid = NULL, verbose = 0L,
   stoptol = 1e-6, stoptolcv = 1e-4, ...
 ) {
+  call <- match.call()
   n <- length(b)
   p <- ncol(A)
   stopifnot("verbose must be one of 0, 1, 2, or 3" = verbose %in% c(0L, 1L, 2L, 3L))
@@ -60,26 +70,6 @@ cv.sglssnal <- function(
     )
   }
 
-  # Run sglssnal on the full dataset first to determine lambda path
-  if (verbose >= 2L) {
-    message("Fitting model on full dataset to determine lambda path...")
-  } else if (verbose == 1L) {
-    message("Establishing lambda path on full dataset...")
-  }
-
-  fit <- sglssnal(
-    A, b, group,
-    lambda = lambda,
-    nlambda = nlambda, lambda_min_ratio = lambda_min_ratio,
-    alpha = alpha, verbose = verbose, stoptol = stoptol, ...
-  )
-
-  # Use the lambda sequence from the full model run
-  lambdas <- fit$lambda
-  nlambda <- length(lambdas)
-
-  cv_err <- numeric(nlambda)
-
   if (is.null(foldid)) {
     fold_sizes <- rep(floor(n / nfolds), nfolds)
     fold_sizes[nfolds] <- fold_sizes[nfolds] + (n %% nfolds)
@@ -94,15 +84,38 @@ cv.sglssnal <- function(
     nfolds <- max(foldid)
   }
 
-  if (verbose >= 2L) {
-    message(sprintf(
-      "Cross-validating sglssnal over %d lambda values with %d folds...",
-      nlambda, nfolds
-    ))
+  pb <- NULL
+  if (verbose == 1L) {
+    # Counts fits: the full one, then one per fold.
+    pb <- utils::txtProgressBar(min = 0, max = nfolds + 1, style = 3)
+    on.exit(close(pb), add = TRUE)
+  } else if (verbose >= 2L) {
+    cat("Full data\n")
   }
-  tstart <- Sys.time()
+  fit_verbose <- if (verbose >= 2L) verbose else 0L
+
+  # Non-convergence is reported once below, not by each fit.
+  fit_quietly <- function(...) {
+    suppressWarnings(sglssnal(...), classes = "sglssnal_not_converged")
+  }
+
+  # Run sglssnal on the full dataset first to determine lambda path
+  fit <- fit_quietly(
+    A, b, group,
+    lambda = lambda,
+    nlambda = nlambda, lambda_min_ratio = lambda_min_ratio,
+    alpha = alpha, verbose = fit_verbose, stoptol = stoptol, ...
+  )
+  if (!is.null(pb)) utils::setTxtProgressBar(pb, 1)
+
+  # Use the lambda sequence from the full model run
+  lambdas <- fit$lambda
+  nlambda <- length(lambdas)
+
+  cv_err <- numeric(nlambda)
+  fold_failures <- integer(nfolds)
+
   for (t in 1:nfolds) {
-    tstart_fold <- Sys.time()
     foldidx1 <- foldid != t
     Atrain <- A[foldidx1, , drop = FALSE]
     btrain <- b[foldidx1]
@@ -114,45 +127,31 @@ cv.sglssnal <- function(
     z0 <- rep(0, p)
     x0 <- rep(0, p)
 
-    if (verbose == 1L) {
-      message(sprintf("Fold %d of %d...", t, nfolds))
+    if (verbose >= 2L) {
+      cat(sprintf("\nFold %d of %d\n", t, nfolds))
     }
 
-    result <- sglssnal(
+    result <- fit_quietly(
       Atrain, btrain, group,
       lambda = lambdas, alpha = alpha,
-      y0 = y0, z0 = z0, x0 = x0, verbose = verbose,
+      y0 = y0, z0 = z0, x0 = x0, verbose = fit_verbose,
       stoptol = stoptolcv, ...
     )
+    fold_failures[t] <- sum(!converged(result))
 
     for (i in 1:nlambda) {
       error <- btest - (result$x0[i] + Atest %*% result$x[, i])
       cv_err[i] <- cv_err[i] + sum(error^2)
     }
 
-    if (verbose >= 2L) {
-      message(
-        sprintf(
-          "Fold %d - %3.2fs", t,
-          as.numeric(difftime(Sys.time(), tstart_fold, units = "secs"))
-        )
-      )
-    }
-  }
-  if (verbose >= 2L) {
-    message(
-      sprintf(
-        "Total time: %3.2fs",
-        as.numeric(difftime(Sys.time(), tstart, units = "secs"))
-      )
-    )
+    if (!is.null(pb)) utils::setTxtProgressBar(pb, t + 1)
   }
 
   min_lambda_id <- which.min(cv_err)
   if (verbose >= 2L) {
-    message(sprintf(
-      "Minimum error at lambda index %d (lambda = %g)",
-      min_lambda_id, lambdas[min_lambda_id]
+    cat(sprintf(
+      "\nSmallest cross-validation error at lambda %d of %d (%.4g)\n",
+      min_lambda_id, nlambda, lambdas[min_lambda_id]
     ))
   }
 
@@ -161,9 +160,12 @@ cv.sglssnal <- function(
     alpha = alpha,
     lambda = lambdas,
     cvm = cv_err,
-    cv_lambda_id = min_lambda_id
+    cv_lambda_id = min_lambda_id,
+    nfolds = nfolds
   )
   fit$cv_info <- cv_info
+  fit$call <- call
   class(fit) <- c("cv.sglssnal", "sglssnal")
+  warn_cv_not_converged(sum(!converged(fit)), fold_failures, nlambda)
   return(fit)
 }

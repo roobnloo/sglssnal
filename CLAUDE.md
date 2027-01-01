@@ -137,6 +137,13 @@ then loops over folds refitting the same
 path with a looser `stoptolcv`. Default fold assignment is contiguous
 blocks of `1:n`, not a random shuffle.
 
+**Console output goes to standard output, and only on request.** `verbose = 0`
+is the default. Progress uses `cat()` in R and `Rprintf()` in C++ (only for the
+`verbose = 3` trace), so that one stream carries all of it. Non-convergence is
+always a `warning()` of class `sglssnal_not_converged`; `cv.sglssnal()` muffles
+it for its individual fits and issues one of its own. The helpers are in
+`R/output.R`, and the trace's columns are explained by `trace_legend()`.
+
 ## Vendored skills
 
 `.claude/skills/` is gitignored — it holds Claude Code skills copied from

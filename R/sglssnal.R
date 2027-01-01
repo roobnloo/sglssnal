@@ -42,11 +42,11 @@
 #' @param stopopt Stopping criteria. 1: relative duality gap and feasibility,
 #'   2: KKT conditions, 3: dual feasibility and relative duality gap,
 #'   4: dual feasibility and absolute duality gap. Default is `2L`.
-#' @param verbose How much to print to the console: `0` is silent; `1`
-#'   (default) shows a compact text progress bar tracking the lambda path;
-#'   `2` prints full per-lambda SSNAL diagnostics (objective, feasibility,
-#'   iteration counts, ...) instead of the progress bar; `3` additionally
-#'   prints the inner semismooth-Newton subproblem's iteration trace.
+#' @param verbose How much progress to print while fitting: `0` (default) is
+#'   silent; `1` shows a progress bar over the lambda path; `2` prints one row
+#'   per lambda instead; `3` prints the solver's full iteration trace, preceded
+#'   by a legend. All of it goes to standard output. At any level, a warning is
+#'   issued if some lambdas did not converge.
 #' @param maxit Maximum number of iterations. Default is `5000L`.
 #' @param Lip Lipschitz constant for the step size.
 #'   Automatically computed as the maximum eigenvalue of AA' if `NULL`,
@@ -62,6 +62,9 @@
 #' * `z`: Matrix of z dual variables, with each column corresponding to a lambda.
 #' * `info`: List containing information about the optimization process for each lambda.
 #' * `lambda`: Vector of lambda values used.
+#' * `group`: The `group` argument.
+#' * `call`: The matched call.
+#' @seealso [print.sglssnal()] and [summary.sglssnal()] to inspect a fit.
 #' @importFrom Rcpp sourceCpp
 #' @importFrom methods rbind2
 #' @useDynLib sglssnal
@@ -86,9 +89,10 @@ sglssnal <- function(
   nlambda = 100, lambda_min_ratio = 1e-4, alpha = 0.05,
   pfgroup = sqrt(as.numeric(table(group))), intercept = TRUE,
   standardize = TRUE, stoptol = 1e-6, stopopt = 2L,
-  verbose = 1L, maxit = 5000L, Lip = NULL,
+  verbose = 0L, maxit = 5000L, Lip = NULL,
   y0 = NULL, z0 = NULL, x0 = NULL
 ) {
+  call <- match.call()
   # Validate inputs before crossprod(A, b) below, which errors
   # uninformatively on a shape mismatch.
   stopifnot("length(alpha) must be 1" = length(alpha) == 1)
@@ -226,16 +230,8 @@ sglssnal <- function(
   y_mat <- matrix(0, nrow = length(b), ncol = nlambda)
 
   if (is.null(Lip)) {
-    tstartLip <- Sys.time()
     # A dense A has already been centered above.
     Lip <- compute_lip(A, center = center && inherits(A, "sparseMatrix"))
-
-    if (verbose >= 2L) {
-      message(sprintf(
-        "\n Lip = %3.2e, time = %3.2f",
-        Lip, as.numeric(difftime(Sys.time(), tstartLip, units = "secs"))
-      ))
-    }
   }
 
   parmain <- list(
@@ -243,10 +239,8 @@ sglssnal <- function(
     Lip = Lip,
     maxit = maxit,
     stopopt = stopopt,
-    printmain = verbose >= 2L,
-    printsub = verbose >= 3L,
-    p = p,
-    n = n
+    trace = verbose >= 3L,
+    p = p
   )
 
   gs <- group_structure(p, group, pfgroup)
@@ -260,21 +254,30 @@ sglssnal <- function(
 
   pb <- NULL
   if (verbose == 1L) {
-    message(sprintf(
-      "Fitting %d lambda value%s...", nlambda, if (nlambda != 1) "s" else ""
-    ))
     pb <- utils::txtProgressBar(min = 0, max = nlambda, style = 3)
     on.exit(close(pb), add = TRUE)
+  } else if (verbose >= 2L) {
+    cat(sprintf(
+      "n = %d, p = %d, groups = %d, alpha = %g, stoptol = %g\n",
+      n, p, length(unique(group)), alpha, stoptol
+    ))
+    if (verbose == 2L) {
+      cat(path_header())
+    } else {
+      cat(sprintf("Lipschitz constant = %.3g\n", Lip), trace_legend(), sep = "")
+    }
   }
 
   # Loop through lambda values
   for (i in 1:nlambda) {
-    if (verbose >= 2L) {
-      message(sprintf("\nFitting model for lambda = %g (%d/%d)", lambda[i], i, nlambda))
-    }
-
     lambda1 <- alpha * lambda[i]
     lambda2 <- lambda[i] * (1 - alpha)
+    if (verbose >= 3L) {
+      cat(sprintf(
+        "\nlambda %d of %d: %.4g (l1 penalty %.4g, group penalty %.4g)\n",
+        i, nlambda, lambda[i], lambda1, lambda2
+      ))
+    }
 
     result <- NULL
     if (inherits(A, "sparseMatrix")) {
@@ -316,7 +319,6 @@ sglssnal <- function(
 
     iter <- info_main$iter
     msg <- info_main$msg
-    if (iter == maxit) msg <- "maximum iteration reached"
     dualfeas <- runhist_main$dualfeas[iter]
     primfeas <- runhist_main$primfeas[iter]
     maxfeas <- max(primfeas, dualfeas)
@@ -337,20 +339,16 @@ sglssnal <- function(
       mse = sum((as.numeric(b - A %*% x) - result$intercept)^2) / n
     )
 
-    if (verbose >= 2L) {
-      message("\n****************************************")
-      message(sprintf(" SSNAL       : %s", msg))
-      message(sprintf(" iteration   : %d", iter))
-      message(sprintf(" time(s)     : %3.2f", info_main$ttime))
-      message(sprintf(" prim_obj    : %4.8e", primobj))
-      message(sprintf(" dual_obj    : %4.8e", dualobj))
-      message(sprintf(" relgap      : %4.5e", info_main$relgap))
-      message(sprintf(" primfeas    : %3.2e", primfeas))
-      message(sprintf(" dualfeas    : %3.2e", dualfeas))
-      message(sprintf(" eta         : %3.2e", info_main$eta))
-      message(sprintf(" nnz         : %d", runhist_main$nnz))
-    } else if (!is.null(pb)) {
+    if (verbose == 1L) {
       utils::setTxtProgressBar(pb, i)
+    } else if (verbose == 2L) {
+      cat(path_row(i, lambda[i], sum(x != 0), primobj, info_main$relgap, iter,
+                   info_main$ttime, msg))
+    } else if (verbose >= 3L) {
+      cat(sprintf(
+        "  %s after %d iteration%s, %d nonzero coefficients\n",
+        msg, iter, if (iter != 1) "s" else "", sum(x != 0)
+      ))
     }
   }
 
@@ -371,9 +369,12 @@ sglssnal <- function(
     y = y_mat,
     z = z_mat,
     intercept = intercept,
-    info = all_info
+    info = all_info,
+    group = group,
+    call = call
   )
   class(fit) <- "sglssnal"
+  warn_not_converged(fit, maxit)
   return(fit)
 }
 
