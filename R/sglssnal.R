@@ -203,26 +203,32 @@ sglssnal <- function(
     vnames <- paste("V", seq_len(p), sep = "")
   }
 
-  # From here on, a tall dense A is replaced by an equivalent one with about
-  # p rows. The solver must then not center A, which has already been done: the
+  # From here on, a tall A is replaced by an equivalent dense one with about p
+  # rows. The solver must then not center A, which has already been done: the
   # means of the new rows have no meaning.
-  center <- intercept
-  expand_y <- identity
+  # Dual feasibility for the unpenalized intercept is sum(y) = 0.
+  y_start <- if (intercept) y - mean(y) else y
+  small <- NULL
   if (is.matrix(A) && should_compress(n, p, nlambda)) {
-    # Dual feasibility for the unpenalized intercept is sum(y) = 0.
-    small <- compress_rows(A, b, if (intercept) y - mean(y) else y)
+    small <- compress_rows(A, b, y_start)
+  } else if (inherits(A, "sparseMatrix") &&
+    should_compress_sparse(n, p, Matrix::nnzero(A), nlambda)) {
+    small <- compress_rows_sparse(A, b, y_start, center = intercept)
+  }
+  center <- intercept
+  if (!is.null(small)) {
     A <- small$A
     b <- small$b
     y <- small$y
+    A_mean <- A_mean + small$A_mean
     center <- FALSE
-    expand_y <- small$expand
   }
   y_mat <- matrix(0, nrow = length(b), ncol = nlambda)
 
   if (is.null(Lip)) {
     tstartLip <- Sys.time()
     # A dense A has already been centered above.
-    Lip <- compute_lip(A, center = intercept && inherits(A, "sparseMatrix"))
+    Lip <- compute_lip(A, center = center && inherits(A, "sparseMatrix"))
 
     if (verbose >= 2L) {
       message(sprintf(
@@ -352,13 +358,17 @@ sglssnal <- function(
   dimnames(x_mat) <- list(vnames, stepnames)
   x <- Matrix::drop0(x_mat)
 
+  if (!is.null(small)) {
+    y_mat <- small$expand(y_mat, if (standardize) x_mat * A_sd else x_mat)
+  }
+
   fit <- list(
     lambda = lambda,
     alpha = alpha,
     obj = all_obj,
     x0 = x0_vec,
     x = x,
-    y = expand_y(y_mat),
+    y = y_mat,
     z = z_mat,
     intercept = intercept,
     info = all_info

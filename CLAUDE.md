@@ -113,12 +113,16 @@ computed by `compute_lip()` (`R/lipschitz.R`) from the preprocessed `A`: from
 the smaller Gram matrix for a dense `A`, and matrix-free for a sparse one (with
 the centering applied implicitly when there is an intercept).
 
-**A tall dense `A` is compressed first.** When `should_compress()`
+**A tall `A` is compressed first.** When `should_compress()`
 (`R/compress_rows.R`) says so, the preprocessed `A` and `b` are replaced by the
 `R` factor of `cbind(A, b)`, which has about `p` rows and the same inner
 products, so the solver takes the same steps. The new rows are no longer
 observations: the solver runs with `intercept = FALSE` (centering is already
-done), and `y` is mapped back to length `n` at the end.
+done), and `y` is mapped back to length `n` at the end. A tall sparse `A` gets
+the same treatment when it has at least `p^2` stored entries
+(`should_compress_sparse()`), except that `R` is the pivoted Cholesky factor of
+the centered Gram matrix (`compress_rows_sparse()`), since a QR factorization
+would fill in. The compressed `A` is dense, so it takes the dense entry point.
 
 **Lambda path = warm-started loop, not a single call.** `sglssnal()` always
 fits a full descending path of lambda values (auto-generated from
