@@ -59,12 +59,21 @@ test_that("df of a lasso fit is its number of nonzeros, plus the intercept", {
   expect_equal(path$df, path$nonzero + 1)
 })
 
+test_that("aic and bic agree with stats::extractAIC() for an unpenalized fit", {
+  d <- df_data(40, 15)
+  fit <- sglssnal(d$A, d$b, d$group, lambda = 1e-7, stoptol = 1e-10)
+  path <- summary(fit, A = d$A)$path
+  least_squares <- lm(d$b ~ d$A)
+  expect_equal(path$aic, extractAIC(least_squares)[2], tolerance = 1e-5)
+  expect_equal(path$bic, extractAIC(least_squares, k = log(40))[2], tolerance = 1e-5)
+})
+
 test_that("summary() adds df only when given the matching A", {
   d <- df_data(40, 15)
   cvfit <- cv.sglssnal(d$A, d$b, d$group, nlambda = 4, nfolds = 3)
   expect_null(summary(cvfit)$path$df)
   expect_length(summary(cvfit, A = d$A)$path$df, 4)
-  expect_output(print(summary(cvfit, A = d$A)), "groups +df +objective")
+  expect_output(print(summary(cvfit, A = d$A)), "groups +df +aic +bic")
   expect_error(summary(cvfit, A = d$A[-1, ]), "must have the dimensions")
 })
 

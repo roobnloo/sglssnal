@@ -60,10 +60,16 @@ predict.sglssnal <- function(object, newdata, ...) {
 #'   for an intercept. It is usually less than the number of nonzero coefficients,
 #'   because the group penalty shrinks them. Computing it takes a factorization of
 #'   the active columns of `A` for each lambda.
+#'
+#'   From `df` it computes `aic`, \eqn{n \log(\mathrm{mse}) + 2\,\mathrm{df}}, and
+#'   `bic`, \eqn{n \log(\mathrm{mse}) + \log(n)\,\mathrm{df}}, on the scale of
+#'   [stats::extractAIC()]. Smaller is better. They assume Gaussian errors of
+#'   unknown variance and mean little where `df` is close to `n`: the fit then
+#'   nearly interpolates `b`, and both can fall without limit.
 #' @param x,object Fitted object of class `sglssnal` or `cv.sglssnal`, or for
 #'   `print()` also the result of `summary()`.
-#' @param A The design matrix that `object` was fitted to, to add `df`. Fits do
-#'   not store it.
+#' @param A The design matrix that `object` was fitted to, to add `df`, `aic`
+#'   and `bic`. Fits do not store it.
 #' @param digits Number of significant digits to print.
 #' @param ... Additional arguments passed to [print.data.frame()] by `print()`,
 #'   and ignored by `summary()`.
@@ -144,7 +150,13 @@ summary.sglssnal <- function(object, A = NULL, ...) {
     row.names = colnames(object$x)
   )
   if (!is.null(A)) {
-    path <- cbind(path[1:3], df = degrees_of_freedom(object, A), path[-(1:3)])
+    df <- degrees_of_freedom(object, A)
+    n <- nrow(A)
+    path <- cbind(
+      path[1:3],
+      df = df, aic = n * log(path$mse) + 2 * df, bic = n * log(path$mse) + log(n) * df,
+      path[-(1:3)]
+    )
   }
   if (!is.null(object$cv_info)) {
     path$cv_error <- object$cv_info$cvm

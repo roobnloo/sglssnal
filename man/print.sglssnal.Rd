@@ -24,8 +24,8 @@
 \item{...}{Additional arguments passed to \code{\link[=print.data.frame]{print.data.frame()}} by \code{print()},
 and ignored by \code{summary()}.}
 
-\item{A}{The design matrix that \code{object} was fitted to, to add \code{df}. Fits do
-not store it.}
+\item{A}{The design matrix that \code{object} was fitted to, to add \code{df}, \code{aic}
+and \code{bic}. Fits do not store it.}
 }
 \value{
 \code{print()} returns \code{x} invisibly. \code{summary()} returns a list of class
@@ -45,6 +45,12 @@ Given \code{A}, \code{summary()} also estimates the degrees of freedom \code{df}
 for an intercept. It is usually less than the number of nonzero coefficients,
 because the group penalty shrinks them. Computing it takes a factorization of
 the active columns of \code{A} for each lambda.
+
+From \code{df} it computes \code{aic}, \eqn{n \log(\mathrm{mse}) + 2\,\mathrm{df}}, and
+\code{bic}, \eqn{n \log(\mathrm{mse}) + \log(n)\,\mathrm{df}}, on the scale of
+\code{\link[stats:extractAIC]{stats::extractAIC()}}. Smaller is better. They assume Gaussian errors of
+unknown variance and mean little where \code{df} is close to \code{n}: the fit then
+nearly interpolates \code{b}, and both can fall without limit.
 }
 \examples{
 set.seed(1)
