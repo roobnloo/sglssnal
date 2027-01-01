@@ -27,6 +27,9 @@
   `fit$info` or with `verbose = 2`.
 * A fit that converges on exactly its last allowed iteration is now reported as
   converged.
+* `info$nnz` is now the number of nonzero coefficients. Previously it was the
+  number of largest coefficients that make up 99.9% of the l1 norm, and 1 for an
+  all-zero fit.
 * New `print()` and `summary()` methods for fits. Fits now also store `group` and
   `call`, and cross-validated fits `cv_info$nfolds`.
 * `sglssnal()` and `cv.sglssnal()` are now silent by default (`verbose = 0`). Use

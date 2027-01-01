@@ -108,8 +108,6 @@ summary.sglssnal <- function(object, ...) {
   nlambda <- length(object$lambda)
   info <- function(name) vapply(object$info, function(i) as.numeric(i[[name]]), 0)
 
-  # Counted from the coefficients: info$nnz is the number of coefficients that
-  # make up 99.9% of the l1 norm, not the number of nonzeros.
   nonzero <- Matrix::which(object$x != 0, arr.ind = TRUE)
   groups <- unique(data.frame(
     group = as.character(object$group)[nonzero[, 1]], lambda = nonzero[, 2]
@@ -117,7 +115,7 @@ summary.sglssnal <- function(object, ...) {
 
   path <- data.frame(
     lambda = object$lambda,
-    nonzero = tabulate(nonzero[, 2], nlambda),
+    nonzero = as.integer(info("nnz")),
     groups = tabulate(groups$lambda, nlambda),
     objective = object$obj[1, ],
     relgap = info("relgap"),

@@ -110,6 +110,7 @@ test_that("summary() counts nonzero coefficients and groups", {
     unname(apply(x, 2, function(col) length(unique(group[col != 0]))))
   )
   expect_equal(s$path$nonzero[1], 0)
+  expect_equal(sapply(fit$info, `[[`, "nnz"), s$path$nonzero)
   expect_equal(s$path$lambda, fit$lambda)
   expect_equal(c(s$n, s$p, s$ngroups), c(50, 20, 4))
 })

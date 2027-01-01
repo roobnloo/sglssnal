@@ -297,6 +297,7 @@ sglssnal <- function(
 
     # Apply hard threshold for numerical stability
     x[abs(x) <= .Machine$double.eps] <- 0
+    nnz <- sum(x != 0)
 
     # Store results for current lambda
     if (standardize) {
@@ -334,7 +335,7 @@ sglssnal <- function(
       time_seconds = info_main$ttime,
       eta = info_main$eta,
       maxfeas = maxfeas,
-      nnz = runhist_main$nnz,
+      nnz = nnz,
       msg = msg,
       mse = sum((as.numeric(b - A %*% x) - result$intercept)^2) / n
     )
@@ -342,12 +343,12 @@ sglssnal <- function(
     if (verbose == 1L) {
       utils::setTxtProgressBar(pb, i)
     } else if (verbose == 2L) {
-      cat(path_row(i, lambda[i], sum(x != 0), primobj, info_main$relgap, iter,
+      cat(path_row(i, lambda[i], nnz, primobj, info_main$relgap, iter,
                    info_main$ttime, msg))
     } else if (verbose >= 3L) {
       cat(sprintf(
         "  %s after %d iteration%s, %d nonzero coefficients\n",
-        msg, iter, if (iter != 1) "s" else "", sum(x != 0)
+        msg, iter, if (iter != 1) "s" else "", nnz
       ))
     }
   }

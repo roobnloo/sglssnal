@@ -201,7 +201,6 @@ List sglssnal_main(const MatType &A, const arma::vec &b, double lam1,
       std::string termination = stop ? "converged" : "maximum iteration reached";
       runhist["termination"] = termination;
       runhist["iter"] = iter;
-      runhist["nnz"] = cardcal(x);
       obj[0] = primobj;
       obj[1] = dualobj;
       final_iter = iter;

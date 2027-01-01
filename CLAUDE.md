@@ -78,7 +78,7 @@ that are generically dense even when `A` itself is sparse, so storing them
 sparse would buy nothing. A sparse `A`'s active columns are read in place
 (`SparseColumns`); `D` is never formed for them. `findstep_impl` does the line search.
 `norm_ops.cpp` (`proximal_l1`, `proximal_l2`,
-`projection_l2`, `proximal_combo`, `group_l2_norm`, `cardcal`) supplies the
+`projection_l2`, `proximal_combo`, `group_l2_norm`) supplies the
 prox/projection primitives — `proximal_combo` in particular implements the
 paper's Prop. 2.1 decomposition (soft-threshold then per-group ℓ2
 projection) that the whole algorithm is built on.
