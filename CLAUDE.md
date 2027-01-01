@@ -60,7 +60,11 @@ paths get it, not into a single instantiation.
 checks one of four `stopopt` stopping criteria) calls
 `sglssn_conjgrad` (inner semismooth-Newton loop on the AL subproblem) once
 per outer iteration, which calls `conjgrad_linsolver` for the Newton
-direction. It picks one of three solver modes based on `n` and the active-set
+direction. When the previous lambda's Newton systems were not solved by
+matrix-free iterations, `sigma` starts at 0.04 times its last value
+(`sigma_start`), which saves a quarter or so of the Newton steps; with
+matrix-free iterations a larger `sigma` costs more than it saves.
+`conjgrad_linsolver` picks one of three solver modes based on `n` and the active-set
 size (`nnz` of the current primal iterate, not `A`'s own sparsity). All three
 work with the same factor `D = A_J M^{1/2}` (`A_J` the active columns, `M` the
 generalized Jacobian of the prox, one identity-plus-rank-one block per group;
@@ -69,31 +73,37 @@ builds that dense `n x n` system and solves it with `arma::solve`;
 mode 2 builds the dense, reduced Woodbury system `I + D^T D`; mode 3 (the
 large/dense regime, matching the `conjgrad`-flavored naming) never
 materializes either and instead runs `psqmrGL` — a hand-ported preconditioned
-symmetric QMR, genuinely iterative and matrix-free. For a sparse `A`, mode 2
-first gives `psqmrGL` a capped number of iterations worth about as much as the
-factorization (`max_trial_iterations`), and factorizes only if that fails.
+symmetric QMR, genuinely iterative and matrix-free. With more active columns
+than rows it works on the `n x n` system group by group (`newton_times`), so
+that `A_J` is read from memory once per iteration. Before factorizing, mode 2
+gives `psqmrGL` a capped number of iterations worth about as much as the
+factorization: matrix-free for a sparse `A` (`max_trial_iterations`), otherwise
+with the cached Gram matrix once it has 500 columns
+(`max_gram_trial_iterations`). The Gram matrix `A_J^T A_J` of mode 2 comes from a
+`GramCache` (`src/gram_cache.h`) that lives as long as the path, held by R as an
+external pointer: active sets change little, so most of it is already there.
 Modes 1 and 2's dense systems aren't a
 sparsity leak from `A`: they're Gram-type objects (`D D^T`, `D^T D`)
 that are generically dense even when `A` itself is sparse, so storing them
 sparse would buy nothing. A sparse `A`'s active columns are read in place
 (`SparseColumns`); `D` is never formed for them. `findstep_impl` does the line search.
-`norm_ops.cpp` (`proximal_l1`, `proximal_l2`,
-`projection_l2`, `proximal_combo`, `group_l2_norm`, `cardcal`) supplies the
-prox/projection primitives — `proximal_combo` in particular implements the
+`norm_ops.cpp` (`proximal_l1`, `proximal_combo`, `group_l2_norm`, `cardcal`) supplies the
+prox primitives — `proximal_combo` in particular implements the
 paper's Prop. 2.1 decomposition (soft-threshold then per-group ℓ2
 projection) that the whole algorithm is built on.
 
-**Group structure is a single membership vector, converted internally to a
-permutation.** The public API takes `group` (length-`p`, `group[j]` is the
+**Group structure is a single membership vector, converted internally to
+index lists.** The public API takes `group` (length-`p`, `group[j]` is the
 group id of column `j` of `A`, à la `sparsegl`/`gglasso`; ids need not be
 contiguous or sorted). `group_structure()` (`R/group_structure.R`) derives
 the group ordering from `sort(unique(group))`, builds a stable permutation
 (`order(codes, seq_along(codes))`, breaking ties by original position rather
 than relying on `order()`'s own tie-breaking behavior) grouping same-id
 coordinates into contiguous blocks, and from that builds a `GroupStruct`
-(`src/group_struct.h`): a
-sparse permutation matrix `pma` plus group boundaries, consumed directly by
-the C++ solvers. `pfgroup` (per-group weight) is
+(`src/group_struct.h`): the
+coordinates of each group in turn plus group boundaries, consumed directly by
+the C++ solvers. There is deliberately no `p x p` permutation matrix: Armadillo
+cannot hold one for `p > 65535`. `pfgroup` (per-group weight) is
 indexed by that same `sort(unique(group))` order, not by first-appearance
 order in `group`. Because a membership vector can't assign one coordinate
 to two groups, this also forecloses overlapping-group input by
@@ -129,6 +139,13 @@ fits a full descending path of lambda values (auto-generated from
 `norm(t(A) %*% b, "I")` if not supplied), reusing the previous fit's
 `x`/`y`/`z` as the warm start for the next, smaller lambda — this is why
 `x0`/`y0`/`z0` warm-start args exist on the public API at all.
+
+**Each lambda is solved on a working set of groups.** `path_solver()`
+(`R/screening.R`) passes the C++ solver only the groups that were active before
+or that the sequential strong rule keeps, then checks the optimality conditions
+of the rest and repeats the fit with any that fail. Once the working set exceeds
+half of the columns, or if `A` is small to begin with, all of `A` is used. The
+working set is append-only, because the Gram cache goes by column position.
 
 **`cv.sglssnal()` fits the full dataset first, then folds.** It calls
 `sglssnal()` once on all the data purely to establish the lambda path

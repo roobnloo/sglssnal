@@ -1,3 +1,4 @@
+#include "gram_cache.h"
 #include "group_struct.h"
 #include "norm_ops.h"
 #include "sglssn_conjgrad.h"
@@ -35,7 +36,7 @@ template <typename MatType>
 List sglssnal_main(const MatType &A, const arma::vec &b, double lam1,
                    double lam2, const GroupStruct &gs, const List &parmain,
                    const arma::vec &y0, const arma::vec &z0,
-                   const arma::vec &x0, bool intercept) {
+                   const arma::vec &x0, bool intercept, GramCache &cache) {
   double Lip = as<double>(parmain["Lip"]);
   int maxit = as<int>(parmain["maxit"]);
   bool printmain = as<bool>(parmain["printmain"]);
@@ -63,15 +64,17 @@ List sglssnal_main(const MatType &A, const arma::vec &b, double lam1,
   if (intercept) {
     Ax -= mean(Ax);
   }
-  arma::vec Px = gs.pma * x;
 
   arma::vec obj(2);
-  obj[0] = 0.5 * sum(square(Ax - b)) + lam2 * group_l2_norm(Px, gs) +
+  obj[0] = 0.5 * sum(square(Ax - b)) + lam2 * group_l2_norm(x, gs) +
            lam1 * norm(x, 1);
   obj[1] = 0;
   double normb = 1 + norm(b, 2);
   double sig = std::max(1 / sqrt(Lip),
                         std::min({1.0, sigmaLip, lam1, 1 / lam1, 1 / lam2}));
+  if (parmain.containsElementNamed("sigma_start")) {
+    sig = std::max(sig, as<double>(parmain["sigma_start"]));
+  }
   arma::vec Rp = Ax - b - y;
   arma::vec Rd = Aty + z;
   double primfeas = norm(Rp, 2) / normb;
@@ -131,7 +134,7 @@ List sglssnal_main(const MatType &A, const arma::vec &b, double lam1,
 
     List result = sglssn_conjgrad(y, Aty, x, Ax, A, b, lam1, lam2, gs, par_ncg,
                                   ssncgop["printsub"], ssncgop["maxitersub"],
-                                  ssncgop["tol"], intercept);
+                                  ssncgop["tol"], intercept, cache);
     y = as<arma::vec>(result["y"]);
     z = as<arma::vec>(result["z"]);
     x = as<arma::vec>(result["x"]);
@@ -149,7 +152,6 @@ List sglssnal_main(const MatType &A, const arma::vec &b, double lam1,
     }
 
     Rd = Aty + z;
-    Px = gs.pma * x;
     double normRd = norm(Rd, 2);
     dualfeas = normRd / (1 + norm(z, 2));
     arma::vec Axb = Ax - b;
@@ -158,7 +160,7 @@ List sglssnal_main(const MatType &A, const arma::vec &b, double lam1,
     double normRp = norm(Rp, 2);
     primfeas = normRp / normb;
 
-    double lasso = lam2 * group_l2_norm(Px, gs) + lam1 * sum(abs(x));
+    double lasso = lam2 * group_l2_norm(x, gs) + lam1 * sum(abs(x));
     double dualobj = -sum(square(y)) / 2 - dot(b, y);
     double primobj = sum(square(Axb)) / 2 + lasso;
 
@@ -279,6 +281,8 @@ List sglssnal_main(const MatType &A, const arma::vec &b, double lam1,
     info["kktres"] = kktres;
   }
 
+  info["sigma"] = sig;
+  info["matrix_free"] = par_ncg.containsElementNamed("matrix_free");
   info["maxfeas"] = maxfeas;
   info["iter"] = final_iter;
   info["ttime"] = ttime;
@@ -288,7 +292,7 @@ List sglssnal_main(const MatType &A, const arma::vec &b, double lam1,
   info["eta"] = eta;
 
   return List::create(Named("y") = y, Named("z") = z, Named("x") = x,
-                      Named("obj") = obj, Named("info") = info,
+                      Named("Ax") = Ax, Named("obj") = obj, Named("info") = info,
                       Named("runhist") = runhist,
                       Named("intercept") = intercept_term);
 }
@@ -298,25 +302,28 @@ template List sglssnal_main<sp_mat>(const sp_mat &A, const vec &b, double lam1,
                                     double lam2, const GroupStruct &gs,
                                     const List &parmain, const vec &y0,
                                     const vec &z0, const vec &x0,
-                                    bool intercept);
+                                    bool intercept, GramCache &cache);
 
 template List sglssnal_main<mat>(const mat &A, const vec &b, double lam1,
                                  double lam2, const GroupStruct &gs,
                                  const List &parmain, const vec &y0,
-                                 const vec &z0, const vec &x0, bool intercept);
+                                 const vec &z0, const vec &x0, bool intercept,
+                                 GramCache &cache);
+
+// An empty cache to pass to every fit that uses the same A.
+// [[Rcpp::export]]
+SEXP new_gram_cache() { return XPtr<GramCache>(new GramCache()); }
 
 // [[Rcpp::export]]
 List sglssnal_main_interface(const arma::sp_mat &A, const arma::vec &b,
                              double lam1, double lam2, const List &gs_list,
                              const List &parmain, const arma::vec &y0,
                              const arma::vec &z0, const arma::vec &x0,
-                             bool intercept) {
-  uvec G = as<uvec>(gs_list["G"]);
-  mat ind = as<mat>(gs_list["ind"]);
-  uword num_group = ind.n_cols;
-  GroupStruct gs = {as<sp_mat>(gs_list["pma"]), G, ind, num_group};
+                             bool intercept, SEXP cache) {
+  GroupStruct gs(gs_list);
 
-  return sglssnal_main(A, b, lam1, lam2, gs, parmain, y0, z0, x0, intercept);
+  return sglssnal_main(A, b, lam1, lam2, gs, parmain, y0, z0, x0, intercept,
+                       *XPtr<GramCache>(cache));
 }
 
 // [[Rcpp::export]]
@@ -324,11 +331,10 @@ List sglssnal_main_interface_dense(const arma::mat &A, const arma::vec &b,
                                    double lam1, double lam2,
                                    const List &gs_list, const List &parmain,
                                    const arma::vec &y0, const arma::vec &z0,
-                                   const arma::vec &x0, bool intercept) {
-  uvec G = as<uvec>(gs_list["G"]);
-  mat ind = as<mat>(gs_list["ind"]);
-  uword num_group = ind.n_cols;
-  GroupStruct gs = {as<sp_mat>(gs_list["pma"]), G, ind, num_group};
+                                   const arma::vec &x0, bool intercept,
+                                   SEXP cache) {
+  GroupStruct gs(gs_list);
 
-  return sglssnal_main(A, b, lam1, lam2, gs, parmain, y0, z0, x0, intercept);
+  return sglssnal_main(A, b, lam1, lam2, gs, parmain, y0, z0, x0, intercept,
+                       *XPtr<GramCache>(cache));
 }

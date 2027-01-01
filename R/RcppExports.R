@@ -17,11 +17,19 @@ conjgrad_linsolver_interface_dense <- function(A, rhs, u, lam1, lam2, gs_list, d
     .Call('_sglssnal_conjgrad_linsolver_interface_dense', PACKAGE = 'sglssnal', A, rhs, u, lam1, lam2, gs_list, density, sig, par, center)
 }
 
-sglssnal_main_interface <- function(A, b, lam1, lam2, gs_list, parmain, y0, z0, x0, intercept) {
-    .Call('_sglssnal_sglssnal_main_interface', PACKAGE = 'sglssnal', A, b, lam1, lam2, gs_list, parmain, y0, z0, x0, intercept)
+prox <- function(v, lam1, lam2, gs_list) {
+    .Call('_sglssnal_prox', PACKAGE = 'sglssnal', v, lam1, lam2, gs_list)
 }
 
-sglssnal_main_interface_dense <- function(A, b, lam1, lam2, gs_list, parmain, y0, z0, x0, intercept) {
-    .Call('_sglssnal_sglssnal_main_interface_dense', PACKAGE = 'sglssnal', A, b, lam1, lam2, gs_list, parmain, y0, z0, x0, intercept)
+new_gram_cache <- function() {
+    .Call('_sglssnal_new_gram_cache', PACKAGE = 'sglssnal')
+}
+
+sglssnal_main_interface <- function(A, b, lam1, lam2, gs_list, parmain, y0, z0, x0, intercept, cache) {
+    .Call('_sglssnal_sglssnal_main_interface', PACKAGE = 'sglssnal', A, b, lam1, lam2, gs_list, parmain, y0, z0, x0, intercept, cache)
+}
+
+sglssnal_main_interface_dense <- function(A, b, lam1, lam2, gs_list, parmain, y0, z0, x0, intercept, cache) {
+    .Call('_sglssnal_sglssnal_main_interface_dense', PACKAGE = 'sglssnal', A, b, lam1, lam2, gs_list, parmain, y0, z0, x0, intercept, cache)
 }
 

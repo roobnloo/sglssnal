@@ -148,7 +148,7 @@ List sglssn_conjgrad(const arma::vec &y0, const arma::vec &Aty0,
                      const MatType &A, const arma::vec &b, double lam1,
                      double lam2, const GroupStruct &gs, List &par,
                      bool printsub, int maxitersub, double tol,
-                     bool intercept) {
+                     bool intercept, GramCache &cache) {
   int breakyes = 0;
   double tiny = 1e-10;
   int maxitpsqmr = 500;
@@ -251,7 +251,7 @@ List sglssn_conjgrad(const arma::vec &y0, const arma::vec &Aty0,
     par["nnz"] = nnz;
 
     List result = conjgrad_linsolver(A, rhs, u, lam1, lam2, gs, nnz, sig, par,
-                                     intercept);
+                                     intercept, cache);
     arma::vec dy = as<arma::vec>(result["dy"]);
     arma::vec resnrm = as<arma::vec>(result["resnrm"]);
     int solve_ok = as<int>(result["solve_ok"]);
@@ -423,11 +423,11 @@ sglssn_conjgrad<sp_mat>(const vec &y0, const vec &Aty0, const vec &x0,
                         const vec &Ax0, const sp_mat &A, const vec &b,
                         double lam1, double lam2, const GroupStruct &gs,
                         List &par, bool printsub, int maxitersub, double tol,
-                        bool intercept);
+                        bool intercept, GramCache &cache);
 
 template List sglssn_conjgrad<mat>(const vec &y0, const vec &Aty0,
                                    const vec &x0, const vec &Ax0, const mat &A,
                                    const vec &b, double lam1, double lam2,
                                    const GroupStruct &gs, List &par,
                                    bool printsub, int maxitersub, double tol,
-                                   bool intercept);
+                                   bool intercept, GramCache &cache);

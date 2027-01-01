@@ -249,7 +249,7 @@ sglssnal <- function(
     n = n
   )
 
-  gs <- group_structure(p, group, pfgroup)
+  solve_at <- path_solver(A, b, group, pfgroup, center, parmain)
 
   # Store info for all lambda values
   all_info <- list()
@@ -276,16 +276,7 @@ sglssnal <- function(
     lambda1 <- alpha * lambda[i]
     lambda2 <- lambda[i] * (1 - alpha)
 
-    result <- NULL
-    if (inherits(A, "sparseMatrix")) {
-      result <- sglssnal_main_interface(
-        A, b, lambda1, lambda2, gs, parmain, y, z, x, center
-      )
-    } else {
-      result <- sglssnal_main_interface_dense(
-        A, b, lambda1, lambda2, gs, parmain, y, z, x, center
-      )
-    }
+    result <- solve_at(lambda1, lambda2, y, z, x)
 
     # Get results for current lambda and use as warm start for next lambda
     y <- result$y
@@ -328,13 +319,13 @@ sglssnal <- function(
 
     all_info[[i]] <- list(
       relgap = info_main$relgap,
-      iter = iter,
+      iter = info_main$iter_all,
       time_seconds = info_main$ttime,
       eta = info_main$eta,
       maxfeas = maxfeas,
       nnz = runhist_main$nnz,
       msg = msg,
-      mse = sum((as.numeric(b - A %*% x) - result$intercept)^2) / n
+      mse = sum((b - result$Ax)^2) / n
     )
 
     if (verbose >= 2L) {

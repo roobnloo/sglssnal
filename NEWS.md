@@ -19,6 +19,13 @@
   systems iteratively.
 * `sglssnal()` now uses the same replacement for a sparse `A` with many more rows
   than columns, when it has enough nonzero entries for that to be faster.
+* `sglssnal()` is faster for a wide `A`: at each lambda it leaves out groups that
+  a screening rule says are zero, and checks afterward that they are. It is also
+  faster when many coefficients are nonzero, since it keeps the inner products of
+  the columns of `A` from one step to the next. Solutions are the same to within
+  `stoptol`.
+* `sglssnal()` now works with more than 65,535 columns. Previously it stopped with
+  "SpMat::init(): requested size is too large".
 * `sglssnal()` no longer fails with "eigen decomposition failed" when `A` has a
   single column or rank one.
 
