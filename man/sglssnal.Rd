@@ -10,7 +10,7 @@ sglssnal(
   group,
   lambda = NULL,
   nlambda = 100,
-  lambda_min_ratio = 1e-04,
+  lambda_min_ratio = if (nrow(A) < ncol(A)) 0.01 else 1e-04,
   alpha = 0.05,
   pfgroup = sqrt(as.numeric(table(group))),
   intercept = TRUE,
@@ -36,7 +36,7 @@ group id of column \code{j} of \code{A}. Group ids may be any atomic vector
 groups are formed from \code{sort(unique(group))}.}
 
 \item{lambda}{Vector of penalty parameters or a single value. If \code{NULL}, a
-path is automatically generated from the largest lambda at which the
+path is automatically generated from the smallest lambda at which the
 all-zero solution is optimal down to that value times
 \code{lambda_min_ratio}. The path is fit using warm starts from larger to
 smaller lambda values.}
@@ -44,7 +44,8 @@ smaller lambda values.}
 \item{nlambda}{Number of lambda values to use when \code{lambda} is \code{NULL}. Default is 100.}
 
 \item{lambda_min_ratio}{Minimum ratio of the smallest to largest lambda when \code{lambda} is \code{NULL}.
-Default is 1e-4.}
+Default is \code{0.01} if \code{A} has fewer rows than columns, where smaller values
+lead to fits that nearly interpolate \code{b}, and \code{1e-4} otherwise.}
 
 \item{alpha}{Determines the relative weight of the \eqn{\ell_1} and
 group \eqn{\ell_2} penalty. Must be in \eqn{[0, 1]}. Default is \code{0.05}.}

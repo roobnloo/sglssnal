@@ -126,7 +126,7 @@ would fill in. The compressed `A` is dense, so it takes the dense entry point.
 
 **Lambda path = warm-started loop, not a single call.** `sglssnal()` always
 fits a full descending path of lambda values (auto-generated from
-`norm(t(A) %*% b, "I")` if not supplied), reusing the previous fit's
+`lambda_max()`, the smallest lambda with an all-zero solution, if not supplied), reusing the previous fit's
 `x`/`y`/`z` as the warm start for the next, smaller lambda — this is why
 `x0`/`y0`/`z0` warm-start args exist on the public API at all.
 
