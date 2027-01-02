@@ -78,7 +78,7 @@ that are generically dense even when `A` itself is sparse, so storing them
 sparse would buy nothing. A sparse `A`'s active columns are read in place
 (`SparseColumns`); `D` is never formed for them. `findstep_impl` does the line search.
 `norm_ops.cpp` (`proximal_l1`, `proximal_l2`,
-`projection_l2`, `proximal_combo`, `group_l2_norm`, `cardcal`) supplies the
+`projection_l2`, `proximal_combo`, `group_l2_norm`) supplies the
 prox/projection primitives — `proximal_combo` in particular implements the
 paper's Prop. 2.1 decomposition (soft-threshold then per-group ℓ2
 projection) that the whole algorithm is built on.
@@ -136,6 +136,13 @@ fits a full descending path of lambda values (auto-generated from
 then loops over folds refitting the same
 path with a looser `stoptolcv`. Default fold assignment is contiguous
 blocks of `1:n`, not a random shuffle.
+
+**Console output goes to standard output, and only on request.** `verbose = 0`
+is the default. Progress uses `cat()` in R and `Rprintf()` in C++ (only for the
+`verbose = 3` trace), so that one stream carries all of it. Non-convergence is
+always a `warning()` of class `sglssnal_not_converged`; `cv.sglssnal()` muffles
+it for its individual fits and issues one of its own. The helpers are in
+`R/output.R`, and the trace's columns are explained by `trace_legend()`.
 
 ## Vendored skills
 

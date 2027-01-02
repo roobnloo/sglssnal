@@ -22,6 +22,21 @@
 * `sglssnal()` no longer fails with "eigen decomposition failed" when `A` has a
   single column or rank one.
 
+* `sglssnal()` and `cv.sglssnal()` now warn, once per call, when some lambdas did
+  not converge within `maxit` iterations. Previously this was only visible in
+  `fit$info` or with `verbose = 2`.
+* A fit that converges on exactly its last allowed iteration is now reported as
+  converged.
+* `info$nnz` is now the number of nonzero coefficients. Previously it was the
+  number of largest coefficients that make up 99.9% of the l1 norm, and 1 for an
+  all-zero fit.
+* New `print()` and `summary()` methods for fits. Fits now also store `group` and
+  `call`, and cross-validated fits `cv_info$nfolds`.
+* `sglssnal()` and `cv.sglssnal()` are now silent by default (`verbose = 0`). Use
+  `verbose = 1` for the progress bar, of which `cv.sglssnal()` now shows one in
+  total. `verbose = 2` prints one row per lambda, and `verbose = 3` a labeled
+  solver trace. All progress goes to standard output.
+
 # sglssnal 0.1.0
 
 * Initial CRAN submission.

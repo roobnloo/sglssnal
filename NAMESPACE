@@ -2,6 +2,10 @@
 
 S3method(coef,sglssnal)
 S3method(predict,sglssnal)
+S3method(print,cv.sglssnal)
+S3method(print,sglssnal)
+S3method(print,summary.sglssnal)
+S3method(summary,sglssnal)
 export(cv.sglssnal)
 export(sglssnal)
 importFrom(Rcpp,sourceCpp)

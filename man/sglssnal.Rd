@@ -17,7 +17,7 @@ sglssnal(
   standardize = TRUE,
   stoptol = 1e-06,
   stopopt = 2L,
-  verbose = 1L,
+  verbose = 0L,
   maxit = 5000L,
   Lip = NULL,
   y0 = NULL,
@@ -66,11 +66,11 @@ Default is \code{TRUE}.}
 2: KKT conditions, 3: dual feasibility and relative duality gap,
 4: dual feasibility and absolute duality gap. Default is \code{2L}.}
 
-\item{verbose}{How much to print to the console: \code{0} is silent; \code{1}
-(default) shows a compact text progress bar tracking the lambda path;
-\code{2} prints full per-lambda SSNAL diagnostics (objective, feasibility,
-iteration counts, ...) instead of the progress bar; \code{3} additionally
-prints the inner semismooth-Newton subproblem's iteration trace.}
+\item{verbose}{How much progress to print while fitting: \code{0} (default) is
+silent; \code{1} shows a progress bar over the lambda path; \code{2} prints one row
+per lambda instead; \code{3} prints the solver's full iteration trace, preceded
+by a legend. All of it goes to standard output. At any level, a warning is
+issued if some lambdas did not converge.}
 
 \item{maxit}{Maximum number of iterations. Default is \code{5000L}.}
 
@@ -94,6 +94,8 @@ List of class \code{sglssnal} containing the following components:
 \item \code{z}: Matrix of z dual variables, with each column corresponding to a lambda.
 \item \code{info}: List containing information about the optimization process for each lambda.
 \item \code{lambda}: Vector of lambda values used.
+\item \code{group}: The \code{group} argument.
+\item \code{call}: The matched call.
 }
 }
 \description{
@@ -130,4 +132,7 @@ Zhang, Y., Zhang, N., Sun, D., & Toh, K. C. (2020).
 \emph{An efficient Hessian based algorithm for solving large-scale
 sparse group Lasso problems.} Mathematical Programming, 179, 223-263.
 \doi{https://doi.org/10.1007/s10107-018-1329-6}.
+}
+\seealso{
+\code{\link[=print.sglssnal]{print.sglssnal()}} and \code{\link[=summary.sglssnal]{summary.sglssnal()}} to inspect a fit.
 }

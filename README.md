@@ -48,6 +48,7 @@ ystar <- as.numeric(A %*% bstar + rnorm(n, sd = 0.1))
 group <- rep(1:3, times = c(20, 80, 100))
 
 result <- sglssnal::sglssnal(A, ystar, group, lambda = 2, alpha = 0.5)
-print(result$info)
-print(coef(result))
+print(result)
+summary(result)
+coef(result)
 ```
