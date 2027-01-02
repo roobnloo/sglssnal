@@ -155,12 +155,10 @@ table(riboflavin$group[beta != 0]) # nonzero genes per active term
 ```
 
 The selected terms include the vitamin metabolic process itself
-(`GO:0006766` -- riboflavin's own biosynthesis pathway), its direct
-precursor supply (`GO:0055086` nucleobase-containing small molecule
-metabolism; GTP is riboflavin's biosynthetic precursor), energy and
-carbon metabolism (`GO:0005975`, `GO:1901135`), amino acid metabolism
-(`GO:0006520`, needed to build the biosynthetic enzymes), transmembrane
-transport (`GO:0055085`), and machinery for growth and division
-(`GO:0006281` DNA repair, `GO:0007059` chromosome segregation,
-`GO:0042254` ribosome biogenesis) and nitrogen assimilation
-(`GO:0071941`).
+(`GO:0006766` -- riboflavin's own biosynthesis pathway), transmembrane
+transport (`GO:0055085`), gene regulation (`GO:0006355`), amino acid metabolism
+(`GO:0006520`, needed to build the biosynthetic enzymes), carbohydrate
+derivative metabolism (`GO:1901135`), machinery for growth and division
+(`GO:0006260` DNA replication, `GO:0006281` DNA repair, `GO:0007059` chromosome
+segregation, `GO:0042254` ribosome biogenesis), protein folding
+(`GO:0006457`) and nitrogen metabolism (`GO:0071941`).
