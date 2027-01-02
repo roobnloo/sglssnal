@@ -9,10 +9,10 @@ test_that("simple run of sglssnal", {
 
   group <- rep(1:3, times = c(20, 80, 100))
 
-  result <- sglssnal::sglssnal(A, ystar, group, 2,
+  result <- sglssnal::sglssnal(A, ystar, group, 2 / n,
     alpha = 0.5, intercept = FALSE, standardize = FALSE
   )
-  obj <- round(result$obj, 3)
+  obj <- round(n * result$obj, 3)
   expect_obj <- matrix(c(33.023, 33.023), nrow = 2)
   rownames(expect_obj) <- c("primal objective", "dual objective")
   expect_equal(obj, expect_obj)
@@ -32,10 +32,10 @@ test_that("sparse and dense run", {
 
   group <- rep(1:3, times = c(20, 80, 100))
 
-  result_dense <- sglssnal::sglssnal(A, ystar, group, 2, alpha = 0.5)
+  result_dense <- sglssnal::sglssnal(A, ystar, group, 0.2, alpha = 0.5)
 
   A_sp <- Matrix::Matrix(A, sparse = TRUE)
-  result_sparse <- sglssnal::sglssnal(A_sp, ystar, group, 2, alpha = 0.5)
+  result_sparse <- sglssnal::sglssnal(A_sp, ystar, group, 0.2, alpha = 0.5)
 
   obj <- sum(abs(round(result_dense$obj - result_sparse$obj, 10)))
   expect_equal(obj, 0)
@@ -150,12 +150,12 @@ test_that("pfgroup is indexed by sort(unique(group)), not first-appearance order
 
   result_a <- sglssnal::sglssnal(
     A, b, group_a,
-    lambda = 1, alpha = 0.5, pfgroup = pfgroup_a,
+    lambda = 0.1, alpha = 0.5, pfgroup = pfgroup_a,
     intercept = FALSE, standardize = FALSE
   )
   result_b <- sglssnal::sglssnal(
     A, b, group_b,
-    lambda = 1, alpha = 0.5, pfgroup = pfgroup_b,
+    lambda = 0.1, alpha = 0.5, pfgroup = pfgroup_b,
     intercept = FALSE, standardize = FALSE
   )
 
@@ -173,16 +173,16 @@ test_that("standardize = TRUE matches manually standardizing and unscaling", {
   group <- rep(1:4, each = 5)
 
   fit_std <- sglssnal(A, b, group,
-    lambda = 1, alpha = 0.5, intercept = FALSE, standardize = TRUE
+    lambda = 0.1, alpha = 0.5, intercept = FALSE, standardize = TRUE
   )
 
-  # standardize = TRUE fits on A scaled to unit column norm, then unscales
+  # standardize = TRUE fits on A scaled to unit column variance, then unscales
   # the coefficients back to A's original units -- replicate that manually
   # with standardize = FALSE and check they agree.
-  A_sd <- sqrt(colSums(A^2))
+  A_sd <- apply(A, 2, function(a) sqrt(mean((a - mean(a))^2)))
   A_scaled <- sweep(A, 2, A_sd, "/")
   fit_manual <- sglssnal(A_scaled, b, group,
-    lambda = 1, alpha = 0.5, intercept = FALSE, standardize = FALSE
+    lambda = 0.1, alpha = 0.5, intercept = FALSE, standardize = FALSE
   )
 
   expect_equal(as.numeric(fit_std$x), as.numeric(fit_manual$x) / A_sd, tolerance = 1e-6)
@@ -202,11 +202,11 @@ test_that("pfgroup weights shrink a more heavily penalized group harder", {
   # fitted group norms should be nearly equal; penalizing group 2 harder
   # should shrink it well below group 1's norm.
   fit_equal <- sglssnal(A, b, group,
-    lambda = 5, alpha = 0, pfgroup = c(1, 1),
+    lambda = 5 / n, alpha = 0, pfgroup = c(1, 1),
     intercept = FALSE, standardize = FALSE
   )
   fit_weighted <- sglssnal(A, b, group,
-    lambda = 5, alpha = 0, pfgroup = c(1, 8),
+    lambda = 5 / n, alpha = 0, pfgroup = c(1, 8),
     intercept = FALSE, standardize = FALSE
   )
 
@@ -230,9 +230,9 @@ test_that("pfgroup defaults to sqrt(group size)", {
   b <- as.numeric(A %*% bstar + rnorm(n, sd = 0.1))
   group <- rep(1:3, times = c(3, 5, 7)) # deliberately unequal sizes
 
-  fit_default <- sglssnal(A, b, group, lambda = 1, alpha = 0.5)
+  fit_default <- sglssnal(A, b, group, lambda = 0.1, alpha = 0.5)
   fit_explicit <- sglssnal(A, b, group,
-    lambda = 1, alpha = 0.5, pfgroup = sqrt(as.numeric(table(group)))
+    lambda = 0.1, alpha = 0.5, pfgroup = sqrt(as.numeric(table(group)))
   )
 
   expect_equal(fit_default$x, fit_explicit$x)
@@ -251,7 +251,7 @@ test_that("alpha = 1 (pure lasso) matches the closed-form soft-threshold solutio
   bstar <- c(2, -1.5, rep(0, p - 2))
   b <- as.numeric(A %*% bstar + rnorm(n, sd = 0.05))
   group <- rep(1:5, each = 2)
-  lambda_val <- 0.3
+  lambda_val <- 0.3 / n
 
   fit <- sglssnal(A, b, group,
     lambda = lambda_val, alpha = 1,
@@ -259,7 +259,7 @@ test_that("alpha = 1 (pure lasso) matches the closed-form soft-threshold solutio
   )
 
   z <- as.numeric(crossprod(A, b))
-  expected <- sign(z) * pmax(abs(z) - lambda_val, 0)
+  expected <- sign(z) * pmax(abs(z) - n * lambda_val, 0)
 
   expect_equal(as.numeric(fit$x), expected, tolerance = 1e-6)
 })
@@ -275,13 +275,13 @@ test_that("stopopt variants 1, 3, 4 agree with the default (2)", {
   group <- rep(1:3, each = 5)
 
   base <- sglssnal(A, b, group,
-    lambda = 0.5, alpha = 0.5, stopopt = 2L,
+    lambda = 0.005, alpha = 0.5, stopopt = 2L,
     intercept = FALSE, standardize = FALSE, stoptol = 1e-8
   )
 
   for (so in c(1L, 3L, 4L)) {
     fit <- sglssnal(A, b, group,
-      lambda = 0.5, alpha = 0.5, stopopt = so,
+      lambda = 0.005, alpha = 0.5, stopopt = so,
       intercept = FALSE, standardize = FALSE, stoptol = 1e-8
     )
     expect_equal(as.numeric(fit$x), as.numeric(base$x), tolerance = 1e-6)
@@ -299,10 +299,10 @@ test_that("user-supplied Lip/y0/z0/x0 warm-start an already-converged solution",
   group <- rep(1:2, each = 5)
 
   fit0 <- sglssnal(A, b, group,
-    lambda = 0.5, alpha = 0.5, intercept = FALSE, standardize = FALSE
+    lambda = 0.005, alpha = 0.5, intercept = FALSE, standardize = FALSE
   )
   fit_warm <- sglssnal(A, b, group,
-    lambda = 0.5, alpha = 0.5, intercept = FALSE, standardize = FALSE,
+    lambda = 0.005, alpha = 0.5, intercept = FALSE, standardize = FALSE,
     Lip = sglssnal:::compute_lip(A),
     y0 = fit0$y[, 1], z0 = fit0$z[, 1], x0 = as.numeric(fit0$x[, 1])
   )
@@ -461,7 +461,7 @@ test_that("standardize = TRUE preserves A's column names for sparse A", {
   b <- as.numeric(A %*% bstar + rnorm(n, sd = 0.1))
   group <- rep(1:4, each = 5)
 
-  fit <- sglssnal(A, b, group, lambda = 0.5, standardize = TRUE)
+  fit <- sglssnal(A, b, group, lambda = 0.05, standardize = TRUE)
   expect_equal(rownames(fit$x), colnames(A))
 })
 

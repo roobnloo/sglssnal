@@ -22,12 +22,12 @@ library(sglssnal)
 
 `sglssnal` fits the sparse-group lasso
 
-$$\min_x \tfrac12\|Ax-b\|_2^2 + \alpha\lambda\|x\|_1 + (1-\alpha)\lambda\sum_i w_i\|x_{G_i}\|_2$$
+$$\min_x \tfrac1{2n}\|Ax-b\|_2^2 + \alpha\lambda\|x\|_1 + (1-\alpha)\lambda\sum_i w_i\|x_{G_i}\|_2$$
 
 where predictor columns are partitioned into groups $G_i$. The $\ell_1$ term
 drives ordinary coordinate-level sparsity; the group $\ell_2$ term drives
 *whole-group* sparsity, dropping entire groups to zero at once. `alpha`
-controls the mix between the two.
+controls the mix between the two. `lambda` is on the scale of `glmnet` and `sparsegl`, whose loss is also divided by the number of rows $n$. By default the columns of $A$ are scaled to unit variance while fitting, as in `glmnet`.
 
 Unlike most lasso solvers (Simon et al. 2013, Liang et al. 2024) which descend directly on the primal via
 coordinate descent or proximal gradient, `sglssnal` applies a second-order
@@ -47,7 +47,7 @@ bstar <- c(2, -3, rep(0, p - 2)) # only the first group is truly active
 b <- as.numeric(A %*% bstar + rnorm(n, sd = 0.1))
 group <- rep(1:4, each = 5) # 4 groups of 5 columns each
 
-fit <- sglssnal(A, b, group, lambda = 0.3, alpha = 0.5)
+fit <- sglssnal(A, b, group, lambda = 0.05, alpha = 0.5)
 coef(fit)
 ```
 

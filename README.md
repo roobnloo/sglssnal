@@ -11,14 +11,15 @@ For a vector $x$ partitioned into $g$ non-overlapping groups, nonnegative weight
 ```
 The sparse-group lasso problem has the form
 ```math
-\text{min}_x\ \frac{1}{2} \lVert Ax - b\rVert_2^2 + \Phi(x) \qquad \text{(P)}
+\text{min}_x\ \frac{1}{2n} \lVert Ax - b\rVert_2^2 + \Phi(x) \qquad \text{(P)}
 ```
 while the dual problem is given by
 ```math
-\begin{matrix}\max_{y,z}\; -\langle b, y \rangle - \frac{1}{2}\lVert y\rVert_2^2 - \Phi^\ast(z) \\ \mathrm{s.t.}\; A^\top y + z = 0 \qquad \text{(D)} \end{matrix}
+\begin{matrix}\max_{y,z}\; -\langle b, y \rangle - \frac{n}{2}\lVert y\rVert_2^2 - \Phi^\ast(z) \\ \mathrm{s.t.}\; A^\top y + z = 0 \qquad \text{(D)} \end{matrix}
 ```
 
 where $\Phi^\ast$ denotes the convex conjugate.
+`lambda` is on the scale of `glmnet` and `sparsegl`, whose loss is also divided by the number of rows $n$. By default the columns of $A$ are scaled to unit variance while fitting, as in `glmnet`.
 Unlike first-order descent based methods which focus on $\mathrm{P}$, the SSNAL method uses second-order techniques to solve $\mathrm{D}$.
 
 This package is designed for high-dimensional data with a (non-overlapping) group structure. The timing and accuracy of this method seems to be better than first-order descent methods in a large variety of problems.
@@ -47,7 +48,7 @@ ystar <- as.numeric(A %*% bstar + rnorm(n, sd = 0.1))
 # and 101:200 form three groups.
 group <- rep(1:3, times = c(20, 80, 100))
 
-result <- sglssnal::sglssnal(A, ystar, group, lambda = 2, alpha = 0.5)
+result <- sglssnal::sglssnal(A, ystar, group, lambda = 0.2, alpha = 0.5)
 print(result)
 summary(result)
 coef(result)

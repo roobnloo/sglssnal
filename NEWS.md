@@ -1,5 +1,22 @@
 # sglssnal (development version)
 
+## Breaking change: the scale of `lambda`
+
+* The loss is now divided by the number of rows, `1/(2n) ||b - x0 - Ax||^2`, and
+  `standardize = TRUE` now scales columns to unit variance instead of unit norm.
+  `lambda` therefore means the same as in `glmnet`, and no longer depends on the
+  number of rows. **Code that passes its own `lambda` must convert it**: divide it
+  by `sqrt(nrow(A))`, or by `nrow(A)` with `standardize = FALSE`. With
+  `standardize = TRUE` the conversion is exact only for columns with mean zero.
+* Objective values and the dual variables `y` and `z` are on the new scale.
+* With `standardize = TRUE`, adding a constant to a column of `A` no longer
+  changes its coefficient. Previously a column with a mean far from zero was
+  penalized more.
+* `cv.sglssnal()` now applies the same penalty relative to the data in the folds as
+  on all the data.
+
+## Other changes
+
 * With `intercept = TRUE` (the default), `sglssnal()` now returns the correct
   solution when the columns of `A` are not centered. Previously the solver
   ignored the intercept when computing its Newton steps, and could report

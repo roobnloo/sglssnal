@@ -30,51 +30,51 @@ test_that("a numeric s on the path gives the fitted solution, in the order asked
 
 test_that("a numeric s between fitted lambdas interpolates linearly", {
   d <- selection_data()
-  fit <- sglssnal(d$A, d$b, d$group, lambda = c(5, 3, 1))
+  fit <- sglssnal(d$A, d$b, d$group, lambda = c(0.5, 0.3, 0.1))
   full <- as.matrix(coef(fit))
   expect_true(any(full[-1, 1] != 0))
-  # 3.5 is a quarter of the way from 3 to 5; 3 itself must stay exact.
-  out <- as.matrix(coef(fit, s = c(3.5, 3, 2)))
+  # 0.35 is a quarter of the way from 0.3 to 0.5; 0.3 itself must stay exact.
+  out <- as.matrix(coef(fit, s = c(0.35, 0.3, 0.2)))
   expect_equal(unname(out[, 1]), unname(0.25 * full[, 1] + 0.75 * full[, 2]))
   expect_identical(unname(out[, 2]), unname(full[, 2]))
   expect_equal(unname(out[, 3]), unname(0.5 * full[, 2] + 0.5 * full[, 3]))
-  expect_equal(colnames(out), c("s=3.5", "s=3", "s=2"))
+  expect_equal(colnames(out), c("s=0.35", "s=0.3", "s=0.2"))
 
   expect_equal(
-    unname(as.matrix(predict(fit, d$A, s = c(3.5, 3, 2)))),
+    unname(as.matrix(predict(fit, d$A, s = c(0.35, 0.3, 0.2)))),
     unname(cbind(1, d$A) %*% out)
   )
 })
 
 test_that("interpolation approaches the solution as the path gets finer", {
   d <- selection_data()
-  exact <- coef(sglssnal(d$A, d$b, d$group, lambda = 3, stoptol = 1e-9))
+  exact <- coef(sglssnal(d$A, d$b, d$group, lambda = 0.3, stoptol = 1e-9))
   error <- function(gap) {
-    fit <- sglssnal(d$A, d$b, d$group, lambda = 3 + c(gap, -gap), stoptol = 1e-9)
-    max(abs(coef(fit, s = 3) - exact))
+    fit <- sglssnal(d$A, d$b, d$group, lambda = 0.3 + c(gap, -gap), stoptol = 1e-9)
+    max(abs(coef(fit, s = 0.3) - exact))
   }
-  expect_gt(error(1.5), 1e-4)
-  expect_lt(error(0.1), error(1.5) / 50)
+  expect_gt(error(0.15), 1e-4)
+  expect_lt(error(0.01), error(0.15) / 50)
 })
 
 test_that("s works with repeated lambdas, a single lambda, and no intercept", {
   d <- selection_data()
-  fit <- sglssnal(d$A, d$b, d$group, lambda = c(6, 4, 4, 2), intercept = FALSE)
-  expect_true(all(is.finite(as.matrix(coef(fit, s = c(5, 4, 3))))))
+  fit <- sglssnal(d$A, d$b, d$group, lambda = c(0.6, 0.4, 0.4, 0.2), intercept = FALSE)
+  expect_true(all(is.finite(as.matrix(coef(fit, s = c(0.5, 0.4, 0.3))))))
   expect_equal(
-    unname(as.matrix(predict(fit, d$A, s = 5))),
-    unname(d$A %*% as.matrix(coef(fit, s = 5))[-1, , drop = FALSE])
+    unname(as.matrix(predict(fit, d$A, s = 0.5))),
+    unname(d$A %*% as.matrix(coef(fit, s = 0.5))[-1, , drop = FALSE])
   )
-  one <- sglssnal(d$A, d$b, d$group, lambda = 5)
-  expect_identical(unname(as.matrix(coef(one, s = 5))), unname(as.matrix(coef(one))))
+  one <- sglssnal(d$A, d$b, d$group, lambda = 0.5)
+  expect_identical(unname(as.matrix(coef(one, s = 0.5))), unname(as.matrix(coef(one))))
 })
 
 test_that("s outside the path gives the nearest end, with a warning if inexact", {
   d <- selection_data()
-  fit <- sglssnal(d$A, d$b, d$group, lambda = c(5, 2))
-  expect_warning(low <- coef(fit, s = 1), "outside the fitted path")
+  fit <- sglssnal(d$A, d$b, d$group, lambda = c(0.5, 0.2))
+  expect_warning(low <- coef(fit, s = 0.1), "outside the fitted path")
   expect_equal(as.numeric(low), as.numeric(coef(fit)[, 2]))
-  expect_warning(high <- coef(fit, s = 6), "outside the fitted path")
+  expect_warning(high <- coef(fit, s = 0.6), "outside the fitted path")
   expect_equal(as.numeric(high), as.numeric(coef(fit)[, 1]))
 
   # The automatic path starts at an all-zero solution, which holds above it.

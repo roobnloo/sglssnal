@@ -1,12 +1,12 @@
 # Largest violation of the optimality conditions of
-#   min 0.5 * ||b - x0 - Ax||^2 + penalty(x),
+#   min 1/(2n) * ||b - x0 - Ax||^2 + penalty(x),
 # computed from the returned coefficients alone rather than from the solver's
 # own convergence report. Assumes standardize = FALSE and default pfgroup.
 kkt_residual <- function(fit, i, A, b, group) {
   x <- fit$x[, i]
   r <- as.numeric(b - fit$x0[i] - A %*% x)
-  lam1 <- fit$alpha * fit$lambda[i]
-  lam2 <- (1 - fit$alpha) * fit$lambda[i]
+  lam1 <- length(b) * fit$alpha * fit$lambda[i]
+  lam2 <- length(b) * (1 - fit$alpha) * fit$lambda[i]
 
   v <- x + as.numeric(Matrix::crossprod(A, r))
   prox <- sign(v) * pmax(abs(v) - lam1, 0)
@@ -33,7 +33,7 @@ test_that("intercept fit is optimal when columns of A are not centered", {
     d <- make_data(col_mean = col_mean)
     for (stopopt in 1:4) {
       fit <- sglssnal(d$A, d$b, d$group,
-        lambda = c(40, 10, 2), alpha = 0.5,
+        lambda = c(40, 10, 2) / 80, alpha = 0.5,
         standardize = FALSE, stoptol = 1e-10, stopopt = stopopt, verbose = 0L
       )
       expect_true(all(vapply(fit$info, `[[`, "", "msg") == "converged"))
@@ -48,7 +48,7 @@ test_that("intercept fit is optimal when columns of A are not centered", {
 test_that("intercept fit equals a no-intercept fit on centered data", {
   set.seed(2)
   d <- make_data()
-  scale_A <- sqrt(colSums(d$A^2))
+  scale_A <- apply(d$A, 2, function(a) sqrt(mean((a - mean(a))^2)))
   A_centered <- scale(sweep(d$A, 2, scale_A, "/"), scale = FALSE)
   attr(A_centered, "scaled:center") <- NULL
 
@@ -81,7 +81,7 @@ test_that("intercept fit is optimal for sparse A and agrees with dense A", {
   group <- rep(1:12, each = 10)
   fit_one <- function(A) {
     sglssnal(A, b, group,
-      lambda = c(20, 5, 1), alpha = 0.5,
+      lambda = c(20, 5, 1) / 80, alpha = 0.5,
       standardize = FALSE, stoptol = 1e-10, verbose = 0L
     )
   }
@@ -99,7 +99,7 @@ test_that("a warm start y0 that does not sum to zero still gives the optimum", {
   set.seed(4)
   d <- make_data()
   fit <- sglssnal(d$A, d$b, d$group,
-    lambda = 5, alpha = 0.5, standardize = FALSE, stoptol = 1e-10, verbose = 0L,
+    lambda = 5 / 80, alpha = 0.5, standardize = FALSE, stoptol = 1e-10, verbose = 0L,
     y0 = rep(7, 80), z0 = rep(0, 120), x0 = rep(1, 120)
   )
   expect_lt(kkt_residual(fit, 1, d$A, d$b, d$group), 1e-5)
@@ -109,7 +109,7 @@ test_that("predict() uses each lambda's own intercept", {
   set.seed(5)
   d <- make_data(n = 30, p = 20)
   fit <- sglssnal(d$A, d$b, d$group,
-    lambda = c(20, 5, 1), alpha = 0.5, verbose = 0L
+    lambda = c(4, 1, 0.2), alpha = 0.5, verbose = 0L
   )
   pred <- predict(fit, d$A)
   expect_equal(dim(pred), c(30L, 3L))

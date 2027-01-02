@@ -35,22 +35,22 @@ expect_df_measured <- function(d, lambda, ...) {
 test_that("df matches the measured sensitivity of the fitted values", {
   for (sparse in c(FALSE, TRUE)) {
     tall <- df_data(40, 15, sparse)
-    expect_df_measured(tall, c(1e4, 2, 0.3))
-    expect_df_measured(tall, c(5, 1), standardize = FALSE, intercept = FALSE)
+    expect_df_measured(tall, c(1e4, 0.3, 0.05))
+    expect_df_measured(tall, c(0.125, 0.025), standardize = FALSE, intercept = FALSE)
     # More active columns than rows
     wide <- df_data(20, 40, sparse)
-    expect_df_measured(wide, c(1, 0.1), alpha = 0)
+    expect_df_measured(wide, c(0.2, 0.02), alpha = 0)
   }
 })
 
 test_that("df covers the lasso, unpenalized groups and single-column groups", {
   d <- df_data(40, 15)
-  expect_df_measured(d, c(1, 0.3), alpha = 1)
-  expect_df_measured(d, c(1, 0.3), pfgroup = c(0, 1, 2))
+  expect_df_measured(d, c(0.15, 0.05), alpha = 1)
+  expect_df_measured(d, c(0.15, 0.05), pfgroup = c(0, 1, 2))
   d$group <- c(3, 3, 1, 2, 2, 2, 7, 1, 1, 7, 7, 4, 4, 4, 4)
-  expect_df_measured(d, c(1, 0.3))
+  expect_df_measured(d, c(0.15, 0.05))
   d$group <- 1:15
-  expect_df_measured(d, c(1, 0.3))
+  expect_df_measured(d, c(0.15, 0.05))
 })
 
 test_that("df of a lasso fit is its number of nonzeros, plus the intercept", {

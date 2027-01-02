@@ -6,13 +6,15 @@
 #'   where \eqn{G_i} is the \eqn{i}-th group, \eqn{w_i} its penalty factor,
 #'   and \eqn{\alpha \in [0, 1]} mixes the \eqn{\ell_1} and group \eqn{\ell_2} penalties.
 #'   The primal problem is given by
-#'   \deqn{\min_{x \in \mathbb{R}^p}\; \frac{1}{2} ||Ax - b||_2^2 + \Phi(x)}
+#'   \deqn{\min_{x \in \mathbb{R}^p}\; \frac{1}{2n} ||Ax - b||_2^2 + \Phi(x)}
 #'   while the dual problem has the form
 #'   \deqn{\begin{matrix}
-#'   \max_{y \in \mathbb{R}^n, z \in \mathbb{R}^p}\; -\langle b, y\rangle - \frac{1}{2}||y||_2^2 - \Phi^\ast(z) \\
+#'   \max_{y \in \mathbb{R}^n, z \in \mathbb{R}^p}\; -\langle b, y\rangle - \frac{n}{2}||y||_2^2 - \Phi^\ast(z) \\
 #'   \text{s.t.}\; A^\top y + z = 0
 #'   \end{matrix}}
 #'   where \eqn{\Phi^\ast(z)} denotes the Fenchel conjugate of \eqn{\Phi}.
+#'   This is the scale of `glmnet` and `sparsegl`: a given `lambda` means the same
+#'   penalty relative to the data for any number of rows.
 #'   The algorithm is based on the work of Zhang et al. (2020).
 #' @param A \eqn{n \times p} design matrix.
 #' @param b \eqn{n} response vector.
@@ -34,8 +36,9 @@
 #' @param pfgroup Penalty factor for each group in the group lasso, ordered
 #'   by `sort(unique(group))`. Default is `sqrt(table(group))`, the
 #'   standard group-lasso convention (Yuan & Lin 2006).
-#' @param standardize Whether to standardize the columns of A to have unit norm.
-#'   Default is `TRUE`.
+#' @param standardize Whether to scale the columns of `A` to unit variance
+#'   (with denominator `n`, as in `glmnet`) while fitting. Coefficients are
+#'   always returned on the original scale. Default is `TRUE`.
 #' @param intercept Whether to fit an unpenalized intercept. This is equivalent
 #'   to centering `b` and the columns of `A`, except that a sparse `A` is
 #'   centered implicitly and stays sparse. Default is `TRUE`.
@@ -52,9 +55,9 @@
 #' @param Lip Lipschitz constant for the step size.
 #'   Automatically computed as the maximum eigenvalue of AA' if `NULL`,
 #'   where the columns of A are centered if `intercept = TRUE`.
-#' @param y0 optional initialization vector for dual variable `y`
-#' @param z0 optional initialization vector for dual variable `z`
-#' @param x0 optional initialization vector for primal variable `x`
+#' @param y0 optional initialization vector for dual variable `y`, as returned in a fit
+#' @param z0 optional initialization vector for dual variable `z`, as returned in a fit
+#' @param x0 optional initialization vector for primal variable `x`, as returned in a fit
 #' @return List of class `sglssnal` containing the following components:
 #' * `obj`: Matrix containing primal and dual objective values for each lambda.
 #' * `x`: Matrix of primal variables, with each column corresponding to a lambda.
@@ -126,30 +129,33 @@ sglssnal <- function(
   # since lam_max is derived from crossprod(A, b) and needs to see the
   # same centered b / standardized A the solver actually fits.
   b_mean <- mean(b)
-  A_sd <- sqrt(Matrix::colSums(A^2))
-  A_sd[A_sd < sqrt(.Machine$double.eps)] <- 1
-
   if (intercept) {
     b <- b - b_mean
   }
 
-  if (standardize) {
-    if (inherits(A, "sparseMatrix")) {
-      A_colnames <- colnames(A)
-      A <- A %*% Matrix::Diagonal(x = 1 / A_sd)
-      colnames(A) <- A_colnames
-    } else {
-      A <- shift_scale_columns(A, numeric(p), A_sd)
-    }
-  }
+  # The solver minimizes 1/2 ||Ax - b||^2 + penalty, over columns of unit norm
+  # if they are standardized. Dividing by n and giving the columns unit variance
+  # instead amounts to another unit of lambda, so the solver stays as it is and
+  # its results are converted: lambda here times lambda_unit is its lambda.
+  A_scale <- if (standardize) sqrt(n) * column_sd(A) else rep(1, p)
+  lambda_unit <- if (standardize) sqrt(n) else n
 
   # The solver centers the columns of A implicitly, which keeps a sparse A
   # sparse. Doing it explicitly for a dense A avoids the cancellation error
   # that causes when column means are orders of magnitude above the spread.
   A_mean <- numeric(p)
-  if (intercept && !inherits(A, "sparseMatrix")) {
-    A_mean <- Matrix::colMeans(A)
-    A <- shift_scale_columns(A, A_mean, rep(1, p))
+  if (!inherits(A, "sparseMatrix")) {
+    if (intercept) {
+      A_mean <- Matrix::colMeans(A)
+    }
+    if (intercept || standardize) {
+      A <- shift_scale_columns(A, A_mean, A_scale)
+    }
+    A_mean <- A_mean / A_scale
+  } else if (standardize) {
+    A_colnames <- colnames(A)
+    A <- A %*% Matrix::Diagonal(x = 1 / A_scale)
+    colnames(A) <- A_colnames
   }
 
   gs <- group_structure(p, group, pfgroup)
@@ -159,7 +165,8 @@ sglssnal <- function(
     if (length(nlambda) != 1 || nlambda <= 0 || nlambda != round(nlambda)) {
       stop("nlambda must be a positive integer")
     }
-    lam_max <- lambda_max(as.numeric(crossprod(A, b)), group, alpha, pfgroup)
+    lam_max <- lambda_max(as.numeric(crossprod(A, b)), group, alpha, pfgroup) /
+      lambda_unit
     lambda <- lam_max *
       exp(seq(log(1), log(lambda_min_ratio), length.out = nlambda))
   }
@@ -187,9 +194,9 @@ sglssnal <- function(
 
   if (!is.null(y0) && !is.null(z0) && !is.null(x0)) {
     if (length(y0) == n && length(z0) == p && length(x0) == p) {
-      y <- y0
-      z <- z0
-      x <- x0
+      y <- y0 * n
+      z <- z0 * lambda_unit
+      x <- x0 * A_scale
     } else {
       stop(sprintf(
         "y0, z0, and x0 must have dimensions %d, %d, and %d respectively.",
@@ -266,12 +273,12 @@ sglssnal <- function(
 
   # Loop through lambda values
   for (i in 1:nlambda) {
-    lambda1 <- alpha * lambda[i]
-    lambda2 <- lambda[i] * (1 - alpha)
+    lambda1 <- alpha * lambda[i] * lambda_unit
+    lambda2 <- (1 - alpha) * lambda[i] * lambda_unit
     if (verbose >= 3L) {
       cat(sprintf(
         "\nlambda %d of %d: %.4g (l1 penalty %.4g, group penalty %.4g)\n",
-        i, nlambda, lambda[i], lambda1, lambda2
+        i, nlambda, lambda[i], lambda1 / lambda_unit, lambda2 / lambda_unit
       ))
     }
 
@@ -287,14 +294,10 @@ sglssnal <- function(
     nnz <- sum(x != 0)
 
     # Store results for current lambda
-    if (standardize) {
-      x_mat[, i] <- x / A_sd
-    } else {
-      x_mat[, i] <- x
-    }
+    x_mat[, i] <- x / A_scale
 
     y_mat[, i] <- y
-    z_mat[, i] <- z
+    z_mat[, i] <- z / lambda_unit
 
     # Calculate intercept
     if (intercept) {
@@ -311,8 +314,8 @@ sglssnal <- function(
     primfeas <- runhist_main$primfeas[iter]
     maxfeas <- max(primfeas, dualfeas)
 
-    dualobj <- runhist_main$dualobj[iter]
-    primobj <- runhist_main$primobj[iter]
+    dualobj <- runhist_main$dualobj[iter] / n
+    primobj <- runhist_main$primobj[iter] / n
     all_obj[1, i] <- primobj
     all_obj[2, i] <- dualobj
 
@@ -345,7 +348,7 @@ sglssnal <- function(
   x <- Matrix::drop0(x_mat)
 
   if (!is.null(small)) {
-    y_mat <- small$expand(y_mat, if (standardize) x_mat * A_sd else x_mat)
+    y_mat <- small$expand(y_mat, x_mat * A_scale)
   }
 
   fit <- list(
@@ -354,7 +357,7 @@ sglssnal <- function(
     obj = all_obj,
     x0 = x0_vec,
     x = x,
-    y = y_mat,
+    y = y_mat / n,
     z = z_mat,
     intercept = intercept,
     info = all_info,
@@ -366,6 +369,33 @@ sglssnal <- function(
   class(fit) <- "sglssnal"
   warn_not_converged(fit, maxit)
   return(fit)
+}
+
+#' Standard deviation of each column of A, with denominator n
+#' @description As in glmnet, this does not depend on whether there is an
+#'   intercept. A constant column has none, so its root mean square is used
+#'   instead, or 1 if it is all zeros. Such a column has no effect on a fit with
+#'   an intercept.
+#' @param A n x p design matrix (dense or sparse).
+#' @noRd
+column_sd <- function(A) {
+  n <- nrow(A)
+  means <- Matrix::colMeans(A)
+  if (inherits(A, "sparseMatrix")) {
+    A <- methods::as(methods::as(A, "generalMatrix"), "CsparseMatrix")
+    stored <- diff(A@p)
+    mean_square <- Matrix::colSums(A^2) / n
+    A@x <- A@x - rep(means, stored)
+    variance <- (Matrix::colSums(A^2) + (n - stored) * means^2) / n
+  } else {
+    mean_square <- Matrix::colMeans(A^2)
+    variance <- Matrix::colMeans(shift_scale_columns(A, means, rep(1, ncol(A)))^2)
+  }
+  # Rounding error alone gives a constant column a variance of this order.
+  constant <- variance <= 1e-24 * mean_square
+  variance[constant] <- mean_square[constant]
+  variance[variance == 0] <- 1
+  sqrt(variance)
 }
 
 #' Whether A has anything to fit: a nonzero entry or, with an intercept, a

@@ -58,8 +58,9 @@ standard group-lasso convention (Yuan & Lin 2006).}
 to centering \code{b} and the columns of \code{A}, except that a sparse \code{A} is
 centered implicitly and stays sparse. Default is \code{TRUE}.}
 
-\item{standardize}{Whether to standardize the columns of A to have unit norm.
-Default is \code{TRUE}.}
+\item{standardize}{Whether to scale the columns of \code{A} to unit variance
+(with denominator \code{n}, as in \code{glmnet}) while fitting. Coefficients are
+always returned on the original scale. Default is \code{TRUE}.}
 
 \item{stoptol}{Tolerance for stopping criteria. Default is \code{1e-6}.}
 
@@ -79,11 +80,11 @@ issued if some lambdas did not converge.}
 Automatically computed as the maximum eigenvalue of AA' if \code{NULL},
 where the columns of A are centered if \code{intercept = TRUE}.}
 
-\item{y0}{optional initialization vector for dual variable \code{y}}
+\item{y0}{optional initialization vector for dual variable \code{y}, as returned in a fit}
 
-\item{z0}{optional initialization vector for dual variable \code{z}}
+\item{z0}{optional initialization vector for dual variable \code{z}, as returned in a fit}
 
-\item{x0}{optional initialization vector for primal variable \code{x}}
+\item{x0}{optional initialization vector for primal variable \code{x}, as returned in a fit}
 }
 \value{
 List of class \code{sglssnal} containing the following components:
@@ -107,13 +108,15 @@ The penalty function is given by
 where \eqn{G_i} is the \eqn{i}-th group, \eqn{w_i} its penalty factor,
 and \eqn{\alpha \in [0, 1]} mixes the \eqn{\ell_1} and group \eqn{\ell_2} penalties.
 The primal problem is given by
-\deqn{\min_{x \in \mathbb{R}^p}\; \frac{1}{2} ||Ax - b||_2^2 + \Phi(x)}
+\deqn{\min_{x \in \mathbb{R}^p}\; \frac{1}{2n} ||Ax - b||_2^2 + \Phi(x)}
 while the dual problem has the form
 \deqn{\begin{matrix}
-  \max_{y \in \mathbb{R}^n, z \in \mathbb{R}^p}\; -\langle b, y\rangle - \frac{1}{2}||y||_2^2 - \Phi^\ast(z) \\
+  \max_{y \in \mathbb{R}^n, z \in \mathbb{R}^p}\; -\langle b, y\rangle - \frac{n}{2}||y||_2^2 - \Phi^\ast(z) \\
   \text{s.t.}\; A^\top y + z = 0
   \end{matrix}}
 where \eqn{\Phi^\ast(z)} denotes the Fenchel conjugate of \eqn{\Phi}.
+This is the scale of \code{glmnet} and \code{sparsegl}: a given \code{lambda} means the same
+penalty relative to the data for any number of rows.
 The algorithm is based on the work of Zhang et al. (2020).
 }
 \examples{

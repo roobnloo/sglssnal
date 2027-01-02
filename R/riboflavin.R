@@ -34,6 +34,6 @@
 #'   \href{https://creativecommons.org/licenses/by/4.0/}{CC BY 4.0}; see
 #'   \url{https://geneontology.org/docs/go-citation-policy/}.
 #' @examples
-#' fit <- sglssnal(riboflavin$A, riboflavin$b, riboflavin$group, lambda = 0.05)
+#' fit <- sglssnal(riboflavin$A, riboflavin$b, riboflavin$group, lambda = 0.01)
 #' coef(fit)
 "riboflavin"
