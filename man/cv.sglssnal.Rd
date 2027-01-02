@@ -70,7 +70,7 @@ List of class \verb{cv.sglssnal, sglssnal}, containing the following components:
 \item \code{y}: Matrix of y dual variables, with each column corresponding to a lambda.
 \item \code{z}: Matrix of z dual variables, with each column corresponding to a lambda.
 \item \code{info}: List containing information about the optimization process.
-\item \code{group}: The \code{group} argument.
+\item \code{group}, \code{pfgroup}, \code{standardize}: The arguments of the same name.
 \item \code{call}: The matched call.
 \item \code{cv_info}: List containing the lambdas, cross-validation errors (\code{cvm}, the
 squared prediction error summed over all held-out observations), the index

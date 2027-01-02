@@ -94,7 +94,7 @@ List of class \code{sglssnal} containing the following components:
 \item \code{z}: Matrix of z dual variables, with each column corresponding to a lambda.
 \item \code{info}: List containing information about the optimization process for each lambda.
 \item \code{lambda}: Vector of lambda values used.
-\item \code{group}: The \code{group} argument.
+\item \code{group}, \code{pfgroup}, \code{standardize}: The arguments of the same name.
 \item \code{call}: The matched call.
 }
 }

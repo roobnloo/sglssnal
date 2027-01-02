@@ -54,14 +54,31 @@ predict.sglssnal <- function(object, newdata, ...) {
 #'   instead. `summary()` adds the objective value, relative duality gap, mean
 #'   squared error and time for each lambda and, for a cross-validated fit, the
 #'   cross-validation error.
+#'
+#'   Given `A`, `summary()` also estimates the degrees of freedom `df` of each fit
+#'   (Vaiter et al. 2012): how strongly the fitted values respond to `b`, plus one
+#'   for an intercept. It is usually less than the number of nonzero coefficients,
+#'   because the group penalty shrinks them. Computing it takes a factorization of
+#'   the active columns of `A` for each lambda.
+#'
+#'   From `df` it computes `aic`, \eqn{n \log(\mathrm{mse}) + 2\,\mathrm{df}}, and
+#'   `bic`, \eqn{n \log(\mathrm{mse}) + \log(n)\,\mathrm{df}}, on the scale of
+#'   [stats::extractAIC()]. Smaller is better. They assume Gaussian errors of
+#'   unknown variance and mean little where `df` is close to `n`: the fit then
+#'   nearly interpolates `b`, and both can fall without limit.
 #' @param x,object Fitted object of class `sglssnal` or `cv.sglssnal`, or for
 #'   `print()` also the result of `summary()`.
+#' @param A The design matrix that `object` was fitted to, to add `df`, `aic`
+#'   and `bic`. Fits do not store it.
 #' @param digits Number of significant digits to print.
 #' @param ... Additional arguments passed to [print.data.frame()] by `print()`,
 #'   and ignored by `summary()`.
 #' @return `print()` returns `x` invisibly. `summary()` returns a list of class
 #'   `summary.sglssnal` whose `path` component is a data frame with one row per
 #'   lambda.
+#' @references Vaiter, S., Deledalle, C., Peyré, G., Fadili, J., & Dossal, C.
+#'   (2012). \emph{The degrees of freedom of the group lasso for a general
+#'   design.} \url{https://arxiv.org/abs/1212.6478}.
 #' @examples
 #' set.seed(1)
 #' n <- 50
@@ -73,6 +90,7 @@ predict.sglssnal <- function(object, newdata, ...) {
 #' fit <- sglssnal(A, b, group, nlambda = 5, alpha = 0.5)
 #' fit
 #' summary(fit)
+#' summary(fit, A = A)
 #'
 #' cv.sglssnal(A, b, group, nlambda = 5, alpha = 0.5, nfolds = 3)
 #' @export
@@ -104,7 +122,13 @@ print.cv.sglssnal <- function(x, digits = max(3, getOption("digits") - 3), ...) 
 
 #' @rdname print.sglssnal
 #' @export
-summary.sglssnal <- function(object, ...) {
+summary.sglssnal <- function(object, A = NULL, ...) {
+  if (!is.null(A)) {
+    stopifnot(
+      "A must have the dimensions of the matrix the fit was computed from" =
+        identical(dim(A), c(nrow(object$y), nrow(object$x)))
+    )
+  }
   nlambda <- length(object$lambda)
   info <- function(name) vapply(object$info, function(i) as.numeric(i[[name]]), 0)
 
@@ -125,6 +149,15 @@ summary.sglssnal <- function(object, ...) {
     converged = converged(object),
     row.names = colnames(object$x)
   )
+  if (!is.null(A)) {
+    df <- degrees_of_freedom(object, A)
+    n <- nrow(A)
+    path <- cbind(
+      path[1:3],
+      df = df, aic = n * log(path$mse) + 2 * df, bic = n * log(path$mse) + log(n) * df,
+      path[-(1:3)]
+    )
+  }
   if (!is.null(object$cv_info)) {
     path$cv_error <- object$cv_info$cvm
   }

@@ -32,6 +32,8 @@
   all-zero fit.
 * New `print()` and `summary()` methods for fits. Fits now also store `group` and
   `call`, and cross-validated fits `cv_info$nfolds`.
+* `summary(fit, A = A)` adds the degrees of freedom, AIC and BIC of each fit.
+  Fits now also store `pfgroup` and `standardize`.
 * `sglssnal()` and `cv.sglssnal()` are now silent by default (`verbose = 0`). Use
   `verbose = 1` for the progress bar, of which `cv.sglssnal()` now shows one in
   total. `verbose = 2` prints one row per lambda, and `verbose = 3` a labeled
