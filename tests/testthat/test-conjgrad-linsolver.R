@@ -214,3 +214,52 @@ test_that("solver 2 iterates for a sparse A only when that beats factorizing", {
     }
   }
 })
+
+test_that("the direct solver handles a banded Newton system", {
+  # Each column overlaps only its neighbors, so the reduced system is banded.
+  # Armadillo's solver for banded matrices reads both triangles, of which only
+  # the lower one is filled in.
+  set.seed(7)
+  n <- 400
+  p <- 200
+  i <- outer(0:3, 2 * seq_len(p) - 1, "+")
+  A_sp <- Matrix::sparseMatrix(
+    i = pmin(as.vector(i), n), j = rep(seq_len(p), each = 4),
+    x = rnorm(4 * p), dims = c(n, p)
+  )
+  A <- as.matrix(A_sp)
+  group <- rep(1:40, each = 5)
+  gs_list <- sglssnal:::group_structure(p, group, rep(1, 40))
+  rhs <- rnorm(n)
+  u <- rnorm(p)
+  lam1 <- 0.1
+  lam2 <- 0.2
+  sig <- 1e6 # too ill-conditioned for the iterative solver to be tried for long
+  par <- list(tol = 1e-9, maxit = 500, precond = 0)
+
+  v <- sign(u) * pmax(abs(u) - lam1, 0)
+  newton <- diag(n)
+  for (g in unique(group)) {
+    idx <- which(group == g & v != 0)
+    grp_norm <- sqrt(sum(v[idx]^2))
+    if (grp_norm > lam2) {
+      jac <- (1 - lam2 / grp_norm) * diag(length(idx)) +
+        lam2 / grp_norm^3 * tcrossprod(v[idx])
+      newton <- newton + sig * A[, idx] %*% jac %*% t(A[, idx])
+    }
+  }
+  expected <- solve(newton, rhs)
+
+  # density 0 selects solver 2.
+  dense <- sglssnal:::conjgrad_linsolver_interface_dense(
+    A, rhs, u, lam1, lam2, gs_list, 0L, sig, par
+  )
+  sparse <- sglssnal:::conjgrad_linsolver_interface(
+    A_sp, rhs, u, lam1, lam2, gs_list, 0L, sig, par
+  )
+  # Both were solved directly, without iterations.
+  expect_length(dense$resnrm, 1)
+  expect_length(sparse$resnrm, 1)
+  expect_equal(as.numeric(dense$dy), expected, tolerance = 1e-6)
+  expect_equal(as.numeric(sparse$dy), expected, tolerance = 1e-6)
+})
