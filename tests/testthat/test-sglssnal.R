@@ -527,3 +527,14 @@ test_that("fits converge when each column of A overlaps only its neighbors", {
   }
   expect_equal(dense$obj[1, ], sparse$obj[1, ], tolerance = 1e-6)
 })
+
+test_that("a stoptol near the limit of double precision can be reached", {
+  # Rounding errors in x grow with the solver's penalty parameter, and used to
+  # keep many of these fits from converging at all.
+  fit <- sglssnal(
+    riboflavin$A, riboflavin$b, riboflavin$group,
+    alpha = 0.5, nlambda = 20, stoptol = 1e-13, maxit = 100
+  )
+  expect_true(all(vapply(fit$info, `[[`, "", "msg") == "converged"))
+  expect_lt(max(vapply(fit$info, `[[`, 0, "eta")), 1e-13)
+})

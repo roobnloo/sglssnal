@@ -117,6 +117,10 @@ List sglssnal_main(const MatType &A, const arma::vec &b, double lam1,
   ssncgop["printsub"] = trace;
 
   double sigmamax = 1e6;
+  // Lower if an earlier fit ran into rounding errors; see below.
+  if (parmain.containsElementNamed("sigma_max")) {
+    sigmamax = as<double>(parmain["sigma_max"]);
+  }
   double sigmamin = 1e-4;
 
   List runhist;
@@ -254,9 +258,13 @@ List sglssnal_main(const MatType &A, const arma::vec &b, double lam1,
         dual_win = 0;
         sig = std::max(sigmamin, sig / sigmascale);
       }
-      if (breakyes >= 0 && iter >= 10) {
-        sig = std::max(sigmamin, 2 * sig / sigmascale);
-      }
+    } else if (breakyes >= 0 && dualfeas < stoptol && primfeas > dualfeas) {
+      // Rounding errors in x, and so in primfeas, grow in proportion to sigma.
+      // Here they keep the Newton loop from reaching its tolerance, which only a
+      // smaller sigma allows.
+      prim_win = dual_win = 0;
+      sig = std::max(sigmamin, sig / sigmascale);
+      sigmamax = sig;
     }
   }
   double eta =
@@ -286,6 +294,7 @@ List sglssnal_main(const MatType &A, const arma::vec &b, double lam1,
   }
 
   info["sigma"] = sig;
+  info["sigma_max"] = sigmamax;
   info["matrix_free"] = par_ncg.containsElementNamed("matrix_free");
   info["maxfeas"] = maxfeas;
   info["iter"] = final_iter;

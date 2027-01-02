@@ -31,6 +31,10 @@ path_solver <- function(A, b, group, pfgroup, gs, center, parmain) {
     # one, which then takes fewer steps. Not with matrix-free steps: a larger
     # parameter makes their systems harder, which costs more than it saves.
     parmain$sigma_start <<- if (!result$info$matrix_free) 0.04 * result$info$sigma
+    # At a tight stoptol, rounding errors limit how large it may be. The limit
+    # found for this fit spares the next one from running into it again, and is
+    # raised a little each time in case it was too strict.
+    parmain$sigma_max <<- min(1.05 * result$info$sigma_max, 1e6)
     result
   }
 

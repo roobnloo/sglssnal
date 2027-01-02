@@ -66,6 +66,9 @@ matrix-free iterations, `sigma` starts at 0.04 times its last value
 matrix-free iterations a larger `sigma` costs more than it saves. Such a fit
 takes up to two extra outer iterations to get well inside `stoptol`
 (`extra_steps`); without them some fits are less accurate than from a cold start.
+Rounding errors in `x` grow in proportion to `sigma`, so at a very small `stoptol`
+the Newton loop can stop short of its tolerance (`breakyes` 7). `sigma` then goes
+down, and `path_solver()` passes the limit found on to the next lambda (`sigma_max`).
 `conjgrad_linsolver` picks one of three solver modes based on `n` and the active-set
 size (`nnz` of the current primal iterate, not `A`'s own sparsity). All three
 work with the same factor `D = A_J M^{1/2}` (`A_J` the active columns, `M` the
