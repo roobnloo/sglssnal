@@ -29,6 +29,13 @@ int sigma_fun(int iter) {
   }
 }
 
+static void print_outer_row(int iter, double primfeas, double dualfeas,
+                            double relgap, double primobj, double dualobj,
+                            double sigma, double seconds) {
+  Rprintf("  %5d  %8.2e  %8.2e  %8.2e  %12.5e  %12.5e  %8.2e  %8.2f\n", iter,
+          primfeas, dualfeas, relgap, primobj, dualobj, sigma, seconds);
+}
+
 // With `intercept`, solves min 0.5 * ||Ax + x0 * 1 - b||^2 + penalty(x).
 // Minimizing over x0 is equivalent to centering the columns of A, which is
 // done implicitly so that a sparse A stays sparse. b must already be centered.
@@ -39,12 +46,10 @@ List sglssnal_main(const MatType &A, const arma::vec &b, double lam1,
                    const arma::vec &x0, bool intercept, GramCache &cache) {
   double Lip = as<double>(parmain["Lip"]);
   int maxit = as<int>(parmain["maxit"]);
-  bool printmain = as<bool>(parmain["printmain"]);
-  bool printsub = as<bool>(parmain["printsub"]);
+  bool trace = as<bool>(parmain["trace"]);
   double stoptol = as<double>(parmain["stoptol"]);
   int stopopt = as<int>(parmain["stopopt"]);
   int p = as<int>(parmain["p"]);
-  int n = as<int>(parmain["n"]);
   bool stop = false;
 
   TimePoint tstart = time_now();
@@ -88,19 +93,15 @@ List sglssnal_main(const MatType &A, const arma::vec &b, double lam1,
   double relgap =
       std::abs(obj[0] - obj[1]) / (1 + std::abs(obj[0]) + std::abs(obj[1]));
 
-  if (printmain) {
-    Rcout << "\n n=" << p << ", m=" << n << ", tol=" << stoptol
-          << ", parameters: lambda1=" << lam1 << ", lambda2=" << lam2 << "\n";
-    Rcout << " ---------------------------------------------------\n";
-    Rcout << " iter|  [pinfeas   dinfeas]    relgap |    pobj      dobj    "
-          << " | time(s)  |   sigma  |\n";
-    Rcout << "*****************************************************************"
-             "***********************************\n";
-    Rcout << std::scientific << std::setprecision(2) << std::setw(3) << "    "
-          << 0 << "|  [" << primfeas << " " << dualfeas << "]  " << relgap
-          << " | " << std::setprecision(4) << obj[0] << " " << obj[1] << " | "
-          << std::setprecision(2) << std::setw(3)
-          << time_diff(time_now(), tstart) << " | " << sig << " |";
+  if (trace) {
+    Rprintf("  %5s  %8s  %8s  %8s  %12s  %12s  %8s  %8s\n", "outer", "pinf",
+            "dinf", "relgap", "primal", "dual", "sigma", "seconds");
+    // Columns of the rows that sglssn_conjgrad() prints.
+    Rprintf("    %6s  %12s  %8s  %8s  %8s | %8s  %8s  %6s  %6s | %8s  %6s\n",
+            "newton", "objective", "grad", "tol", "dinf", "lin.tol", "lin.res",
+            "lin.it", "active", "step", "halved");
+    print_outer_row(0, primfeas, dualfeas, relgap, obj[0], obj[1], sig,
+                    time_diff(time_now(), tstart));
   }
 
   List par_ncg;
@@ -113,7 +114,7 @@ List sglssnal_main(const MatType &A, const arma::vec &b, double lam1,
   List ssncgop;
   ssncgop["tol"] = stoptol;
   ssncgop["precond"] = 0;
-  ssncgop["printsub"] = printsub;
+  ssncgop["printsub"] = trace;
 
   double sigmamax = 1e6;
   double sigmamin = 1e-4;
@@ -187,7 +188,7 @@ List sglssnal_main(const MatType &A, const arma::vec &b, double lam1,
       stop = (dualfeas < stoptol) && (gap < stoptol * sum(square(b)));
     }
 
-    if (stop && extra_steps > 0 &&
+    if (stop && extra_steps > 0 && iter < maxit &&
         std::max(dualfeas, primfeas) > stoptol / 3) {
       stop = false;
       extra_steps--;
@@ -204,23 +205,15 @@ List sglssnal_main(const MatType &A, const arma::vec &b, double lam1,
     ttime_vec.push_back(ttime);
     itersub_vec.push_back(as<int>(info_ncg["itersub"]));
 
-    if (printmain) {
-      Rcout << "\n"
-            << std::right << std::setw(5) << iter << std::left
-            << std::scientific << std::setprecision(2) << std::setw(3) << "|  ["
-            << primfeas << " " << dualfeas << "]  " << relgap << " | "
-            << std::setprecision(4) << primobj << " " << dualobj << " | "
-            << std::setprecision(2) << std::setw(3) << ttime << " | " << sig
-            << " |";
+    if (trace) {
+      print_outer_row(iter, primfeas, dualfeas, relgap, primobj, dualobj, sig,
+                      ttime);
     }
 
     if (stop || (iter == maxit)) {
-      std::string termination = "converged";
-      if (iter == maxit)
-        termination = "maxiter reached";
+      std::string termination = stop ? "converged" : "maximum iteration reached";
       runhist["termination"] = termination;
       runhist["iter"] = iter;
-      runhist["nnz"] = cardcal(x);
       obj[0] = primobj;
       obj[1] = dualobj;
       final_iter = iter;

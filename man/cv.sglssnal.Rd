@@ -11,10 +11,10 @@ cv.sglssnal(
   alpha = 0.05,
   lambda = NULL,
   nlambda = 100,
-  lambda_min_ratio = 1e-04,
+  lambda_min_ratio = if (nrow(A) < ncol(A)) 0.01 else 1e-04,
   nfolds = 5,
   foldid = NULL,
-  verbose = 1L,
+  verbose = 0L,
   stoptol = 1e-06,
   stoptolcv = 1e-04,
   ...
@@ -39,7 +39,8 @@ If supplied, \code{nlambda} and \code{lambda_min_ratio} are ignored.}
 
 \item{nlambda}{Number of lambda values to use when lambda is NULL.}
 
-\item{lambda_min_ratio}{Minimum ratio of the smallest to largest lambda when lambda is NULL.}
+\item{lambda_min_ratio}{Minimum ratio of the smallest to largest lambda when lambda is NULL.
+Default is \code{0.01} if \code{A} has fewer rows than columns, and \code{1e-4} otherwise.}
 
 \item{nfolds}{Number of folds for cross-validation.
 Ignored if \code{foldid} is provided.}
@@ -47,11 +48,11 @@ Ignored if \code{foldid} is provided.}
 \item{foldid}{Vector of integers specifying the fold for each observation.
 If \code{NULL}, a default assignment is used.}
 
-\item{verbose}{How much to print to the console: \code{0} is silent; \code{1}
-(default) shows a compact text progress bar tracking the lambda path;
-\code{2} prints full per-lambda SSNAL diagnostics (objective, feasibility,
-iteration counts, ...) instead of the progress bar; \code{3} additionally
-prints the inner semismooth-Newton subproblem's iteration trace.}
+\item{verbose}{How much progress to print while fitting: \code{0} (default) is
+silent; \code{1} shows one progress bar over the full fit and the folds; \code{2} and
+\code{3} print what \code{\link[=sglssnal]{sglssnal()}} prints at that level, for the full fit and then
+for each fold. At any level, a single warning is issued if some fits did not
+converge.}
 
 \item{stoptol}{Tolerance for stopping criteria. Default is \code{1e-6}.}
 
@@ -70,8 +71,11 @@ List of class \verb{cv.sglssnal, sglssnal}, containing the following components:
 \item \code{y}: Matrix of y dual variables, with each column corresponding to a lambda.
 \item \code{z}: Matrix of z dual variables, with each column corresponding to a lambda.
 \item \code{info}: List containing information about the optimization process.
-\item \code{cv_info}: List containing the lambdas, cross-validation errors, and
-the index of the optimal lambda.
+\item \code{group}, \code{pfgroup}, \code{standardize}: The arguments of the same name.
+\item \code{call}: The matched call.
+\item \code{cv_info}: List containing the lambdas, cross-validation errors (\code{cvm}, the
+squared prediction error summed over all held-out observations), the index
+of the optimal lambda, and the number of folds.
 }
 }
 \description{
@@ -89,4 +93,7 @@ group <- rep(1:4, each = 5)
 
 cvfit <- cv.sglssnal(A, b, group, nlambda = 10, nfolds = 3)
 cvfit$cv_info$cv_lambda_id
+}
+\seealso{
+\code{\link[=print.sglssnal]{print.sglssnal()}} and \code{\link[=summary.sglssnal]{summary.sglssnal()}} to inspect a fit.
 }

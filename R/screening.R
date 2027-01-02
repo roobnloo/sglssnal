@@ -11,18 +11,18 @@
 #'   used. The same goes for a small `A` from the start.
 #' @param A,b,center,parmain As the C++ solver takes them.
 #' @param group,pfgroup As for [sglssnal()].
+#' @param gs Their group_structure().
 #' @return A function(lambda1, lambda2, y, z, x) that returns what the C++ solver
 #'   does for all of `A`, given the penalties and a starting point. Call it with
 #'   decreasing penalties.
 #' @noRd
-path_solver <- function(A, b, group, pfgroup, center, parmain) {
+path_solver <- function(A, b, group, pfgroup, gs, center, parmain) {
   p <- ncol(A)
   sparse <- inherits(A, "sparseMatrix")
   gradient_at <- function(residual) {
     if (sparse) as.numeric(crossprod(A, residual)) else trans_times(A, residual)
   }
   solve_cpp <- if (sparse) sglssnal_main_interface else sglssnal_main_interface_dense
-  gs <- group_structure(p, group, pfgroup)
   cache <- new_gram_cache()
 
   run <- function(A, gs, lambda1, lambda2, y, z, x) {

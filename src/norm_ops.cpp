@@ -44,13 +44,3 @@ double group_l2_norm(const arma::vec &x, const GroupStruct &gs) {
   }
   return sum_norms;
 }
-
-// Computes the number of non-zero elements of x up to a tolerance of r.
-int cardcal(const arma::vec &x, double r) {
-  double normx1 = sum(abs(x));
-
-  vec absx_sorted = sort(abs(x), "descend");
-  vec cumsum_absx = cumsum(absx_sorted);
-  uword k = as_scalar(arma::find(cumsum_absx >= r * normx1, 1));
-  return k + 1;
-}

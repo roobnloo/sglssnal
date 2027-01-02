@@ -21,7 +21,7 @@
 #'   (integer, character, or factor) and need not be contiguous or sorted;
 #'   groups are formed from `sort(unique(group))`.
 #' @param lambda Vector of penalty parameters or a single value. If `NULL`, a
-#'   path is automatically generated from the largest lambda at which the
+#'   path is automatically generated from the smallest lambda at which the
 #'   all-zero solution is optimal down to that value times
 #'   `lambda_min_ratio`. The path is fit using warm starts from larger to
 #'   smaller lambda values.
@@ -29,7 +29,8 @@
 #'   group \eqn{\ell_2} penalty. Must be in \eqn{[0, 1]}. Default is `0.05`.
 #' @param nlambda Number of lambda values to use when `lambda` is `NULL`. Default is 100.
 #' @param lambda_min_ratio Minimum ratio of the smallest to largest lambda when `lambda` is `NULL`.
-#'   Default is 1e-4.
+#'   Default is `0.01` if `A` has fewer rows than columns, where smaller values
+#'   lead to fits that nearly interpolate `b`, and `1e-4` otherwise.
 #' @param pfgroup Penalty factor for each group in the group lasso, ordered
 #'   by `sort(unique(group))`. Default is `sqrt(table(group))`, the
 #'   standard group-lasso convention (Yuan & Lin 2006).
@@ -42,11 +43,11 @@
 #' @param stopopt Stopping criteria. 1: relative duality gap and feasibility,
 #'   2: KKT conditions, 3: dual feasibility and relative duality gap,
 #'   4: dual feasibility and absolute duality gap. Default is `2L`.
-#' @param verbose How much to print to the console: `0` is silent; `1`
-#'   (default) shows a compact text progress bar tracking the lambda path;
-#'   `2` prints full per-lambda SSNAL diagnostics (objective, feasibility,
-#'   iteration counts, ...) instead of the progress bar; `3` additionally
-#'   prints the inner semismooth-Newton subproblem's iteration trace.
+#' @param verbose How much progress to print while fitting: `0` (default) is
+#'   silent; `1` shows a progress bar over the lambda path; `2` prints one row
+#'   per lambda instead; `3` prints the solver's full iteration trace, preceded
+#'   by a legend. All of it goes to standard output. At any level, a warning is
+#'   issued if some lambdas did not converge.
 #' @param maxit Maximum number of iterations. Default is `5000L`.
 #' @param Lip Lipschitz constant for the step size.
 #'   Automatically computed as the maximum eigenvalue of AA' if `NULL`,
@@ -62,6 +63,9 @@
 #' * `z`: Matrix of z dual variables, with each column corresponding to a lambda.
 #' * `info`: List containing information about the optimization process for each lambda.
 #' * `lambda`: Vector of lambda values used.
+#' * `group`, `pfgroup`, `standardize`: The arguments of the same name.
+#' * `call`: The matched call.
+#' @seealso [print.sglssnal()] and [summary.sglssnal()] to inspect a fit.
 #' @importFrom Rcpp sourceCpp
 #' @importFrom methods rbind2
 #' @useDynLib sglssnal
@@ -83,12 +87,13 @@
 #' @export
 sglssnal <- function(
   A, b, group, lambda = NULL,
-  nlambda = 100, lambda_min_ratio = 1e-4, alpha = 0.05,
+  nlambda = 100, lambda_min_ratio = if (nrow(A) < ncol(A)) 0.01 else 1e-4, alpha = 0.05,
   pfgroup = sqrt(as.numeric(table(group))), intercept = TRUE,
   standardize = TRUE, stoptol = 1e-6, stopopt = 2L,
-  verbose = 1L, maxit = 5000L, Lip = NULL,
+  verbose = 0L, maxit = 5000L, Lip = NULL,
   y0 = NULL, z0 = NULL, x0 = NULL
 ) {
+  call <- match.call()
   # Validate inputs before crossprod(A, b) below, which errors
   # uninformatively on a shape mismatch.
   stopifnot("length(alpha) must be 1" = length(alpha) == 1)
@@ -147,19 +152,14 @@ sglssnal <- function(
     A <- shift_scale_columns(A, A_mean, rep(1, p))
   }
 
+  gs <- group_structure(p, group, pfgroup)
+
   # Generate lambda sequence if lambda is NULL
   if (is.null(lambda)) {
     if (length(nlambda) != 1 || nlambda <= 0 || nlambda != round(nlambda)) {
       stop("nlambda must be a positive integer")
     }
-    alpha_min <- alpha
-    if (alpha_min == 0) {
-      alpha_min <- 1e-2
-    }
-    # This choice of lam_max ensures a sparse lasso solution exists on the path.
-    # Uses Matrix::norm() rather than base norm(), since crossprod(A, b) may
-    # be a Matrix-package S4 object for sparse A.
-    lam_max <- Matrix::norm(crossprod(A, b), "I") / alpha_min
+    lam_max <- lambda_max(as.numeric(crossprod(A, b)), group, alpha, pfgroup)
     lambda <- lam_max *
       exp(seq(log(1), log(lambda_min_ratio), length.out = nlambda))
   }
@@ -226,16 +226,8 @@ sglssnal <- function(
   y_mat <- matrix(0, nrow = length(b), ncol = nlambda)
 
   if (is.null(Lip)) {
-    tstartLip <- Sys.time()
     # A dense A has already been centered above.
     Lip <- compute_lip(A, center = center && inherits(A, "sparseMatrix"))
-
-    if (verbose >= 2L) {
-      message(sprintf(
-        "\n Lip = %3.2e, time = %3.2f",
-        Lip, as.numeric(difftime(Sys.time(), tstartLip, units = "secs"))
-      ))
-    }
   }
 
   parmain <- list(
@@ -243,13 +235,11 @@ sglssnal <- function(
     Lip = Lip,
     maxit = maxit,
     stopopt = stopopt,
-    printmain = verbose >= 2L,
-    printsub = verbose >= 3L,
-    p = p,
-    n = n
+    trace = verbose >= 3L,
+    p = p
   )
 
-  solve_at <- path_solver(A, b, group, pfgroup, center, parmain)
+  solve_at <- path_solver(A, b, group, pfgroup, gs, center, parmain)
 
   # Store info for all lambda values
   all_info <- list()
@@ -260,21 +250,30 @@ sglssnal <- function(
 
   pb <- NULL
   if (verbose == 1L) {
-    message(sprintf(
-      "Fitting %d lambda value%s...", nlambda, if (nlambda != 1) "s" else ""
-    ))
     pb <- utils::txtProgressBar(min = 0, max = nlambda, style = 3)
     on.exit(close(pb), add = TRUE)
+  } else if (verbose >= 2L) {
+    cat(sprintf(
+      "n = %d, p = %d, groups = %d, alpha = %g, stoptol = %g\n",
+      n, p, length(unique(group)), alpha, stoptol
+    ))
+    if (verbose == 2L) {
+      cat(path_header())
+    } else {
+      cat(sprintf("Lipschitz constant = %.3g\n", Lip), trace_legend(), sep = "")
+    }
   }
 
   # Loop through lambda values
   for (i in 1:nlambda) {
-    if (verbose >= 2L) {
-      message(sprintf("\nFitting model for lambda = %g (%d/%d)", lambda[i], i, nlambda))
-    }
-
     lambda1 <- alpha * lambda[i]
     lambda2 <- lambda[i] * (1 - alpha)
+    if (verbose >= 3L) {
+      cat(sprintf(
+        "\nlambda %d of %d: %.4g (l1 penalty %.4g, group penalty %.4g)\n",
+        i, nlambda, lambda[i], lambda1, lambda2
+      ))
+    }
 
     result <- solve_at(lambda1, lambda2, y, z, x)
 
@@ -285,6 +284,7 @@ sglssnal <- function(
 
     # Apply hard threshold for numerical stability
     x[abs(x) <= .Machine$double.eps] <- 0
+    nnz <- sum(x != 0)
 
     # Store results for current lambda
     if (standardize) {
@@ -307,7 +307,6 @@ sglssnal <- function(
 
     iter <- info_main$iter
     msg <- info_main$msg
-    if (iter == maxit) msg <- "maximum iteration reached"
     dualfeas <- runhist_main$dualfeas[iter]
     primfeas <- runhist_main$primfeas[iter]
     maxfeas <- max(primfeas, dualfeas)
@@ -323,25 +322,21 @@ sglssnal <- function(
       time_seconds = info_main$ttime,
       eta = info_main$eta,
       maxfeas = maxfeas,
-      nnz = runhist_main$nnz,
+      nnz = nnz,
       msg = msg,
       mse = sum((b - result$Ax)^2) / n
     )
 
-    if (verbose >= 2L) {
-      message("\n****************************************")
-      message(sprintf(" SSNAL       : %s", msg))
-      message(sprintf(" iteration   : %d", iter))
-      message(sprintf(" time(s)     : %3.2f", info_main$ttime))
-      message(sprintf(" prim_obj    : %4.8e", primobj))
-      message(sprintf(" dual_obj    : %4.8e", dualobj))
-      message(sprintf(" relgap      : %4.5e", info_main$relgap))
-      message(sprintf(" primfeas    : %3.2e", primfeas))
-      message(sprintf(" dualfeas    : %3.2e", dualfeas))
-      message(sprintf(" eta         : %3.2e", info_main$eta))
-      message(sprintf(" nnz         : %d", runhist_main$nnz))
-    } else if (!is.null(pb)) {
+    if (verbose == 1L) {
       utils::setTxtProgressBar(pb, i)
+    } else if (verbose == 2L) {
+      cat(path_row(i, lambda[i], nnz, primobj, info_main$relgap, info_main$iter_all,
+                   info_main$ttime, msg))
+    } else if (verbose >= 3L) {
+      cat(sprintf(
+        "  %s after %d iteration%s, %d nonzero coefficients\n",
+        msg, info_main$iter_all, if (info_main$iter_all != 1) "s" else "", nnz
+      ))
     }
   }
 
@@ -362,9 +357,14 @@ sglssnal <- function(
     y = y_mat,
     z = z_mat,
     intercept = intercept,
-    info = all_info
+    info = all_info,
+    group = group,
+    pfgroup = pfgroup,
+    standardize = standardize,
+    call = call
   )
   class(fit) <- "sglssnal"
+  warn_not_converged(fit, maxit)
   return(fit)
 }
 

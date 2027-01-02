@@ -36,6 +36,34 @@ vec multiply_sparse_x(const mat &A, const vec &x) {
   return Ax;
 }
 
+void print_line_search(double step, int iter, const char *result) {
+  Rprintf(" | %8.2e  %6d  %s", step, iter, result);
+}
+
+// Why the Newton loop stopped, for the trace.
+const char *describe_exit(int breakyes) {
+  switch (breakyes) {
+  case 0:
+    return "iteration limit reached";
+  case 1:
+    return "linear solves failing and gradient not improving";
+  case 2:
+    return "linear solves failing and gradient improving slowly";
+  case 3:
+    return "gradient no longer improving after failed linear solves";
+  case 4:
+    return "gradient small enough after failed linear solves";
+  case 5:
+    return "gradient and dual infeasibility growing";
+  case 6:
+    return "dual infeasibility growing";
+  case 11:
+    return "step size near zero";
+  default:
+    return "unknown reason";
+  }
+}
+
 } // namespace
 
 // Where the line search ended up.
@@ -54,9 +82,6 @@ Step findstep_impl(const arma::vec &b, double sig, double psi_y0,
                    double lam2, const GroupStruct &gs, double tol, int stepop,
                    bool printsub) {
 
-  if (printsub) {
-    Rcout << std::scientific << std::setprecision(2) << std::setw(3);
-  }
   int maxit = std::ceil(std::log(1 / (tol + datum::eps)) / std::log(2.0));
   double c1 = 1e-4;
   double c2 = 0.9;
@@ -69,7 +94,7 @@ Step findstep_impl(const arma::vec &b, double sig, double psi_y0,
   if (g0 <= 0) {
     double alp = 0;
     if (printsub) {
-      Rcpp::Rcout << "\n Need an ascent direction, " << g0 << "  " << std::endl;
+      print_line_search(alp, 0, "no ascent direction");
     }
     return { psi_y0, u0, Prox_u0, sigProx_u0, z0, y0, Aty0, alp, 0};
   }
@@ -99,7 +124,7 @@ Step findstep_impl(const arma::vec &b, double sig, double psi_y0,
       gUB = galp;
       if (sign(gLB) * sign(gUB) > 0) {
         if (printsub)
-          Rcpp::Rcout << "|";
+          print_line_search(alp, iter, "full step");
         Aty = Aty0 + alp * Atdy;
         return { psi_y, u, Prox_u, sigProx_u, z, y, Aty, alp, iter};
       }
@@ -110,7 +135,7 @@ Step findstep_impl(const arma::vec &b, double sig, double psi_y0,
          1e-8 / std::max(1.0, std::abs(psi_y0)))) {
       if (stepop == 1 || (stepop == 2 && std::abs(galp) < tol)) {
         if (printsub)
-          Rcpp::Rcout << ":";
+          print_line_search(alp, iter, "ok");
         Aty = Aty0 + alp * Atdy;
         return { psi_y, u, Prox_u, sigProx_u, z, y, Aty, alp, iter};
       }
@@ -130,7 +155,7 @@ Step findstep_impl(const arma::vec &b, double sig, double psi_y0,
     Aty = Aty0 + alp * Atdy;
   }
   if (printsub)
-    Rcpp::Rcout << "m";
+    print_line_search(alp, iter, "iteration limit");
   return {psi_y, std::move(u), std::move(Prox_u), std::move(sigProx_u),
             std::move(z), std::move(y), std::move(Aty), alp, iter};
 }
@@ -196,16 +221,13 @@ List sglssn_conjgrad(const arma::vec &y0, const arma::vec &Aty0,
     psiy_vec[itersub - 1] = psi_y;
 
     if (printsub) {
-      Rcpp::Rcout << "\n      " << itersub << "  " << psi_y << "  "
-                  << priminf_sub << "   " << dualinf_sub << " " << tolconst;
+      Rprintf("    %6d  %12.5e  %8.2e  %8.2e  %8.2e", itersub, psi_y,
+              priminf_sub, tolsub, dualinf_sub);
     }
 
     if (normGrad_b < tolsub && itersub > 1) {
       if (printsub) {
-        Rcpp::Rcout << "\n       good termination in subproblem: "
-                    << " dualinfes = " << dualinf_sub
-                    << ", normGrad = " << normGrad_b << ", tolsub = " << tolsub
-                    << std::endl;
+        Rprintf(" | solved\n");
       }
       breakyes = -1;
       break;
@@ -256,8 +278,8 @@ List sglssn_conjgrad(const arma::vec &y0, const arma::vec &Aty0,
     arma::vec Atdy = A.t() * dy;
     int iterpsqmr = resnrm.n_elem - 1;
     if (printsub) {
-      Rcpp::Rcout << " | " << tolpsqmr << " " << resnrm[resnrm.n_elem - 1]
-                  << " " << iterpsqmr << "  " << const2 << " " << nnz;
+      Rprintf(" | %8.2e  %8.2e  %6d  %6d", tolpsqmr, resnrm[resnrm.n_elem - 1],
+              iterpsqmr, nnz);
     }
 
     par["iter"] = itersub;
@@ -292,9 +314,7 @@ List sglssn_conjgrad(const arma::vec &y0, const arma::vec &Aty0,
             : 1;
 
     if (printsub) {
-      Rcpp::Rcout << " " << alp << " " << iterstep;
-      if (psiy_ratio < 0)
-        Rcpp::Rcout << "-";
+      Rprintf("%s\n", psiy_ratio < 0 ? ", objective fell" : "");
     }
 
     if (itersub > 4) {
@@ -309,7 +329,6 @@ List sglssn_conjgrad(const arma::vec &y0, const arma::vec &Aty0,
                       [](int x) { return x <= -1; });
       if (all_stagnant && ratio > 0.9 &&
           min(psqmr_subvec) == max(psqmr_subvec) && max(tmp) < 5 * tol) {
-        Rcpp::Rcout << "#";
         breakyes = 1;
       }
 
@@ -334,8 +353,6 @@ List sglssn_conjgrad(const arma::vec &y0, const arma::vec &Aty0,
         tmp = priminf_vec[idx2];
         ratio = min(tmp) / max(tmp);
         if (ratio > 0.5) {
-          if (printsub)
-            Rcpp::Rcout << "##";
           breakyes = 2;
         }
       }
@@ -343,8 +360,6 @@ List sglssn_conjgrad(const arma::vec &y0, const arma::vec &Aty0,
       if (itersub >= 15 && priminf_1half < std::min(2e-3, priminf_2half) &&
           dualinf_sub < 0.8 * dualinf_vec[0] && dualinf_sub < 1e-3 &&
           stagnate_count >= 3) {
-        if (printsub)
-          Rcpp::Rcout << "###";
         breakyes = 3;
       }
 
@@ -353,16 +368,12 @@ List sglssn_conjgrad(const arma::vec &y0, const arma::vec &Aty0,
           dualinf_sub < std::min(1e-3, 2 * priminf_sub) &&
           (priminf_sub < 2e-3 || (dualinf_sub < 1e-5 && priminf_sub < 5e-3)) &&
           stagnate_count >= 3) {
-        if (printsub)
-          Rcpp::Rcout << " $$";
         breakyes = 4;
       }
 
       if (itersub >= 10 &&
           dualinf_sub > 5 * min(dualinf_vec[Range(0, last_itersub - 1)]) &&
           priminf_sub > 2 * min(priminf_vec[Range(0, last_itersub - 1)])) {
-        if (printsub)
-          Rcpp::Rcout << "$$$";
         breakyes = 5;
       }
 
@@ -373,8 +384,6 @@ List sglssn_conjgrad(const arma::vec &y0, const arma::vec &Aty0,
         if (idx.n_elem >= 3) {
           double dualinf_increment = mean(dualinf_ratioall.elem(idx));
           if (dualinf_increment > 1.25) {
-            if (printsub)
-              Rcpp::Rcout << "^^";
             breakyes = 6;
           }
         }
@@ -385,6 +394,10 @@ List sglssn_conjgrad(const arma::vec &y0, const arma::vec &Aty0,
         break;
       }
     }
+  }
+
+  if (printsub && breakyes != -1) {
+    Rprintf("    newton loop stopped: %s\n", describe_exit(breakyes));
   }
 
   // Only the "good termination" exit (breakyes == -1) leaves Ax in step with x.
