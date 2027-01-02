@@ -494,3 +494,36 @@ test_that("has_signal() accepts an A with a single informative column", {
     expect_true(sglssnal:::has_signal(to_type(full_column), intercept = TRUE))
   }
 })
+
+test_that("fits converge when each column of A overlaps only its neighbors", {
+  set.seed(1)
+  n <- 600
+  p <- 320
+  width <- 4
+  start <- round(seq(1, n - width, length.out = p))
+  A_sp <- Matrix::sparseMatrix(
+    i = rep(start, each = width) + rep(seq_len(width) - 1, p),
+    j = rep(seq_len(p), each = width),
+    x = 1 + 0.3 * rnorm(p * width), dims = c(n, p)
+  )
+  A <- as.matrix(A_sp)
+  group <- rep(seq_len(p / 10), each = 10)
+  b <- as.numeric(A[, 1:160] %*% rnorm(160)) + rnorm(n, sd = 0.1)
+  lambda <- max(abs(crossprod(A, b))) * c(0.3, 0.1, 0.03)
+
+  fit <- function(A) {
+    sglssnal(
+      A, b, group,
+      lambda = lambda, alpha = 0.5, intercept = FALSE, standardize = FALSE,
+      maxit = 100
+    )
+  }
+  expect_no_warning(dense <- fit(A))
+  expect_no_warning(sparse <- fit(A_sp))
+
+  for (fitted in list(dense, sparse)) {
+    gap <- fitted$obj[1, ] - fitted$obj[2, ]
+    expect_lt(max(abs(gap) / (1 + abs(fitted$obj[1, ]))), 1e-5)
+  }
+  expect_equal(dense$obj[1, ], sparse$obj[1, ], tolerance = 1e-6)
+})

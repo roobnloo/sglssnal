@@ -63,4 +63,7 @@
   the smallest error, `cv_info$cv_lambda_1se_id`. `print()` and `summary()` show
   both.
 * `cv.sglssnal()` and `predict()` no longer fail with a C stack or infinite
-  recursion error for a matrix of class `"AsIs"`, such as `riboflavin$A`.
+  recursion error for a matrix of class `"AsIs"`.
+* `riboflavin$A` is now a plain matrix. It had a leftover class `"AsIs"`, which
+  made products with Matrix objects, and functions such as
+  `sparsegl::sparsegl()`, fail.
