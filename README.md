@@ -19,7 +19,7 @@ while the dual problem is given by
 ```
 
 where $\Phi^\ast$ denotes the convex conjugate.
-`lambda` is on the scale of `glmnet` and `sparsegl`, whose loss is also divided by the number of rows $n$. By default the columns of $A$ are scaled to unit variance while fitting, as in `glmnet`.
+`lambda` is on the scale of `glmnet`, whose loss is also divided by the number of rows $n$. By default the columns of $A$ are scaled to unit variance while fitting, as in `glmnet`.
 Unlike first-order descent based methods which focus on $\mathrm{P}$, the SSNAL method uses second-order techniques to solve $\mathrm{D}$.
 
 This package is designed for high-dimensional data with a (non-overlapping) group structure. The timing and accuracy of this method seems to be better than first-order descent methods in a large variety of problems.

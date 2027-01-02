@@ -60,7 +60,8 @@ centered implicitly and stays sparse. Default is \code{TRUE}.}
 
 \item{standardize}{Whether to scale the columns of \code{A} to unit variance
 (with denominator \code{n}, as in \code{glmnet}) while fitting. Coefficients are
-always returned on the original scale. Default is \code{TRUE}.}
+always returned on the original scale. Default is \code{TRUE}. See the section
+on other packages.}
 
 \item{stoptol}{Tolerance for stopping criteria. Default is \code{1e-6}.}
 
@@ -115,10 +116,23 @@ while the dual problem has the form
   \text{s.t.}\; A^\top y + z = 0
   \end{matrix}}
 where \eqn{\Phi^\ast(z)} denotes the Fenchel conjugate of \eqn{\Phi}.
-This is the scale of \code{glmnet} and \code{sparsegl}: a given \code{lambda} means the same
-penalty relative to the data for any number of rows.
+This is the scale of \code{glmnet}: a given \code{lambda} means the same penalty
+relative to the data for any number of rows.
 The algorithm is based on the work of Zhang et al. (2020).
 }
+\section{The scale of lambda in other packages}{
+
+With \code{standardize = TRUE} or \code{FALSE}, \code{lambda} means the same as in \code{glmnet}
+with the same setting, so that a fit with \code{alpha = 1} is the same lasso fit.
+
+\code{sparsegl} divides the loss by \eqn{2n} too, so \code{lambda} means the same with
+\code{standardize = FALSE} in both packages. But its default standardizes columns
+to unit norm, without centering them, which puts \code{lambda} on another scale:
+for columns with mean zero, its \code{lambda} is the one here divided by
+\eqn{\sqrt{n}}. To compare the two packages, standardize the columns of \code{A}
+beforehand and use \code{standardize = FALSE} in both.
+}
+
 \examples{
 set.seed(1)
 n <- 50

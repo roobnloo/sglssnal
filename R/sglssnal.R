@@ -13,8 +13,8 @@
 #'   \text{s.t.}\; A^\top y + z = 0
 #'   \end{matrix}}
 #'   where \eqn{\Phi^\ast(z)} denotes the Fenchel conjugate of \eqn{\Phi}.
-#'   This is the scale of `glmnet` and `sparsegl`: a given `lambda` means the same
-#'   penalty relative to the data for any number of rows.
+#'   This is the scale of `glmnet`: a given `lambda` means the same penalty
+#'   relative to the data for any number of rows.
 #'   The algorithm is based on the work of Zhang et al. (2020).
 #' @param A \eqn{n \times p} design matrix.
 #' @param b \eqn{n} response vector.
@@ -38,7 +38,8 @@
 #'   standard group-lasso convention (Yuan & Lin 2006).
 #' @param standardize Whether to scale the columns of `A` to unit variance
 #'   (with denominator `n`, as in `glmnet`) while fitting. Coefficients are
-#'   always returned on the original scale. Default is `TRUE`.
+#'   always returned on the original scale. Default is `TRUE`. See the section
+#'   on other packages.
 #' @param intercept Whether to fit an unpenalized intercept. This is equivalent
 #'   to centering `b` and the columns of `A`, except that a sparse `A` is
 #'   centered implicitly and stays sparse. Default is `TRUE`.
@@ -72,6 +73,16 @@
 #' @importFrom Rcpp sourceCpp
 #' @importFrom methods rbind2
 #' @useDynLib sglssnal
+#' @section The scale of lambda in other packages:
+#'   With `standardize = TRUE` or `FALSE`, `lambda` means the same as in `glmnet`
+#'   with the same setting, so that a fit with `alpha = 1` is the same lasso fit.
+#'
+#'   `sparsegl` divides the loss by \eqn{2n} too, so `lambda` means the same with
+#'   `standardize = FALSE` in both packages. But its default standardizes columns
+#'   to unit norm, without centering them, which puts `lambda` on another scale:
+#'   for columns with mean zero, its `lambda` is the one here divided by
+#'   \eqn{\sqrt{n}}. To compare the two packages, standardize the columns of `A`
+#'   beforehand and use `standardize = FALSE` in both.
 #' @references Zhang, Y., Zhang, N., Sun, D., & Toh, K. C. (2020).
 #'   \emph{An efficient Hessian based algorithm for solving large-scale
 #'   sparse group Lasso problems.} Mathematical Programming, 179, 223-263.
@@ -388,8 +399,9 @@ column_sd <- function(A) {
     A@x <- A@x - rep(means, stored)
     variance <- (Matrix::colSums(A^2) + (n - stored) * means^2) / n
   } else {
-    mean_square <- Matrix::colMeans(A^2)
-    variance <- Matrix::colMeans(shift_scale_columns(A, means, rep(1, ncol(A)))^2)
+    moments <- column_moments(A, means)
+    mean_square <- moments$mean_square
+    variance <- moments$variance
   }
   # Rounding error alone gives a constant column a variance of this order.
   constant <- variance <= 1e-24 * mean_square

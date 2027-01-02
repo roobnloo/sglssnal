@@ -67,10 +67,6 @@
   `verbose = 1` for the progress bar, of which `cv.sglssnal()` now shows one in
   total. `verbose = 2` prints one row per lambda, and `verbose = 3` a labeled
   solver trace. All progress goes to standard output.
-
-# sglssnal 0.1.0
-
-* Initial CRAN submission.
 * `coef()` and `predict()` have a new argument `s` to choose lambdas:
   `"lambda.min"` or `"lambda.1se"` for a cross-validated fit, or numeric values,
   interpolating linearly between fitted lambdas. Without it they return every
@@ -84,3 +80,7 @@
 * `riboflavin$A` is now a plain matrix. It had a leftover class `"AsIs"`, which
   made products with Matrix objects, and functions such as
   `sparsegl::sparsegl()`, fail.
+
+# sglssnal 0.1.0
+
+* Initial CRAN submission.

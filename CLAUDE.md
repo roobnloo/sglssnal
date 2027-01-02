@@ -122,8 +122,8 @@ the intercept from the means afterward. The C++ solver still minimizes
 `lambda` by `lambda_unit` (`sqrt(n)`, or `n` without standardizing) on the way in
 and converts the objective and the dual variables on the way out. So `lambda`,
 `obj`, `y` and `z` in a fit are in the public units, and anything that works with
-the solver's units, such as `degrees_of_freedom()`, has to convert. A sparse `A` is not centered in R, since that would
-densify it. Instead the C++ solver (`intercept = TRUE`) centers implicitly:
+the solver's units, such as `degrees_of_freedom()`, has to convert. A sparse `A`
+is not centered in R, since that would densify it. Instead the C++ solver (`intercept = TRUE`) centers implicitly:
 `y` is kept summing to zero, products `A * x` are re-centered, and
 `conjgrad_linsolver` (`center = TRUE`) applies a rank-one correction in each
 of its three solver modes. The Lipschitz constant (`Lip`, needed by the outer loop) is

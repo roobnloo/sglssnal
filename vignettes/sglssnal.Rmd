@@ -27,7 +27,7 @@ $$\min_x \tfrac1{2n}\|Ax-b\|_2^2 + \alpha\lambda\|x\|_1 + (1-\alpha)\lambda\sum_
 where predictor columns are partitioned into groups $G_i$. The $\ell_1$ term
 drives ordinary coordinate-level sparsity; the group $\ell_2$ term drives
 *whole-group* sparsity, dropping entire groups to zero at once. `alpha`
-controls the mix between the two. `lambda` is on the scale of `glmnet` and `sparsegl`, whose loss is also divided by the number of rows $n$. By default the columns of $A$ are scaled to unit variance while fitting, as in `glmnet`.
+controls the mix between the two. `lambda` is on the scale of `glmnet`, whose loss is also divided by the number of rows $n$. By default the columns of $A$ are scaled to unit variance while fitting, as in `glmnet`.
 
 Unlike most lasso solvers (Simon et al. 2013, Liang et al. 2024) which descend directly on the primal via
 coordinate descent or proximal gradient, `sglssnal` applies a second-order
