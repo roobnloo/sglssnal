@@ -125,10 +125,9 @@ cv.sglssnal <- function(
       stoptol = stoptolcv, ...
     )
 
-    for (i in 1:nlambda) {
-      error <- btest - (result$x0[i] + Atest %*% result$x[, i])
-      cv_err[i] <- cv_err[i] + sum(error^2)
-    }
+    fitted <- unname(as.matrix(Atest %*% result$x))
+    errors <- btest - rep(result$x0, each = length(btest)) - fitted
+    cv_err <- cv_err + colSums(errors^2)
 
     if (verbose >= 2L) {
       message(

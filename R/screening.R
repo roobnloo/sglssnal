@@ -18,6 +18,9 @@
 path_solver <- function(A, b, group, pfgroup, center, parmain) {
   p <- ncol(A)
   sparse <- inherits(A, "sparseMatrix")
+  gradient_at <- function(residual) {
+    if (sparse) as.numeric(crossprod(A, residual)) else trans_times(A, residual)
+  }
   solve_cpp <- if (sparse) sglssnal_main_interface else sglssnal_main_interface_dense
   gs <- group_structure(p, group, pfgroup)
   cache <- new_gram_cache()
@@ -73,7 +76,7 @@ path_solver <- function(A, b, group, pfgroup, center, parmain) {
     l1 <- lambda1
     l2 <- lambda2
     if (is.null(previous)) {
-      gradient <- as.numeric(crossprod(A, if (any(x != 0)) -y else b))
+      gradient <- gradient_at(if (any(x != 0)) -y else b)
     } else {
       # The strong rule assumes that the gradient changes no faster than lambda.
       # Its bound is too low to be of use after a large step in lambda.
@@ -100,7 +103,7 @@ path_solver <- function(A, b, group, pfgroup, center, parmain) {
 
       # Back to all of A. For a group left out, the best z is the projection of
       # the gradient, and what that leaves over is its dual infeasibility.
-      gradient <- -as.numeric(crossprod(A, result$y))
+      gradient <- -gradient_at(result$y)
       excess <- prox(gradient, lambda1, lambda2, gs)
       excess[cols] <- 0
       x <- numeric(p)

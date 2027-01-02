@@ -72,7 +72,12 @@ List sglssnal_main(const MatType &A, const arma::vec &b, double lam1,
   double normb = 1 + norm(b, 2);
   double sig = std::max(1 / sqrt(Lip),
                         std::min({1.0, sigmaLip, lam1, 1 / lam1, 1 / lam2}));
+  // Starting from a large sigma, a fit can land just inside the tolerance after
+  // very few steps, where the slow start from a small sigma would overshoot it.
+  // To be as accurate, it may take up to two more steps to get well inside.
+  int extra_steps = 0;
   if (parmain.containsElementNamed("sigma_start")) {
+    extra_steps = 2;
     sig = std::max(sig, as<double>(parmain["sigma_start"]));
   }
   arma::vec Rp = Ax - b - y;
@@ -180,6 +185,12 @@ List sglssnal_main(const MatType &A, const arma::vec &b, double lam1,
       stop = (dualfeas < stoptol) && (relgap < stoptol);
     } else if (stopopt == 4) {
       stop = (dualfeas < stoptol) && (gap < stoptol * sum(square(b)));
+    }
+
+    if (stop && extra_steps > 0 &&
+        std::max(dualfeas, primfeas) > stoptol / 3) {
+      stop = false;
+      extra_steps--;
     }
 
     ttime = time_diff(time_now(), tstart);

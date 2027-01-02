@@ -97,3 +97,36 @@ test_that("the Gram cache gives the same solution as starting from scratch", {
     expect_equal(path$x[, i], fit_at(lambda[i])$x[, 1], tolerance = 1e-6)
   }
 })
+
+test_that("the capped iterations of solver 1 match a direct solve", {
+  set.seed(5)
+  n <- 900
+  p <- 2000
+  A <- Matrix::rsparsematrix(n, p, 0.005)
+  rhs <- rnorm(n)
+  rhs <- rhs - mean(rhs)
+  u <- rnorm(p)
+  gs <- group_structure(p, rep(1:200, each = 10), rep(1, 200))
+  # n + 1 selects solver 1. Only a sparse A gets iterations there.
+  solve_with <- function(interface, A, maxit) {
+    interface(
+      A, rhs, u, 0.1, 0.2, gs,
+      density = n + 1L, sig = 1,
+      par = list(tol = 1e-10, maxit = maxit, precond = 0), center = TRUE
+    )
+  }
+  iterative <- solve_with(conjgrad_linsolver_interface, A, 500)
+  direct <- solve_with(conjgrad_linsolver_interface_dense, as.matrix(A), 500)
+  expect_gt(length(iterative$resnrm), 1)
+  expect_equal(length(direct$resnrm), 1)
+  expect_equal(iterative$dy, direct$dy, tolerance = 1e-8)
+})
+
+test_that("shift_scale_columns() does what sweep() does", {
+  A <- matrix(c(1:6, 9), 7, 3, dimnames = list(NULL, letters[1:3]))
+  shift <- c(1, 0, -2)
+  scale <- c(2, 1, 0.5)
+  expect_identical(
+    shift_scale_columns(A, shift, scale), sweep(sweep(A, 2, shift), 2, scale, "/")
+  )
+})

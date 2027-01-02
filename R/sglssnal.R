@@ -134,7 +134,7 @@ sglssnal <- function(
       A <- A %*% Matrix::Diagonal(x = 1 / A_sd)
       colnames(A) <- A_colnames
     } else {
-      A <- sweep(A, 2, A_sd, "/")
+      A <- shift_scale_columns(A, numeric(p), A_sd)
     }
   }
 
@@ -144,7 +144,7 @@ sglssnal <- function(
   A_mean <- numeric(p)
   if (intercept && !inherits(A, "sparseMatrix")) {
     A_mean <- Matrix::colMeans(A)
-    A <- sweep(A, 2, A_mean, "-")
+    A <- shift_scale_columns(A, A_mean, rep(1, p))
   }
 
   # Generate lambda sequence if lambda is NULL
@@ -376,6 +376,15 @@ sglssnal <- function(
 #' @param intercept Whether an intercept is fit.
 #' @noRd
 has_signal <- function(A, intercept) {
+  if (is.matrix(A)) {
+    # Nearly always settled by the first column.
+    for (j in seq_len(ncol(A))) {
+      if (any(A[, j] != if (intercept) A[1, j] else 0)) {
+        return(TRUE)
+      }
+    }
+    return(FALSE)
+  }
   if (!intercept) {
     return(any(A != 0))
   }

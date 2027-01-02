@@ -74,6 +74,31 @@ BEGIN_RCPP
     return rcpp_result_gen;
 END_RCPP
 }
+// shift_scale_columns
+Rcpp::NumericMatrix shift_scale_columns(const Rcpp::NumericMatrix& A, const Rcpp::NumericVector& shift, const Rcpp::NumericVector& scale);
+RcppExport SEXP _sglssnal_shift_scale_columns(SEXP ASEXP, SEXP shiftSEXP, SEXP scaleSEXP) {
+BEGIN_RCPP
+    Rcpp::RObject rcpp_result_gen;
+    Rcpp::RNGScope rcpp_rngScope_gen;
+    Rcpp::traits::input_parameter< const Rcpp::NumericMatrix& >::type A(ASEXP);
+    Rcpp::traits::input_parameter< const Rcpp::NumericVector& >::type shift(shiftSEXP);
+    Rcpp::traits::input_parameter< const Rcpp::NumericVector& >::type scale(scaleSEXP);
+    rcpp_result_gen = Rcpp::wrap(shift_scale_columns(A, shift, scale));
+    return rcpp_result_gen;
+END_RCPP
+}
+// trans_times
+Rcpp::NumericVector trans_times(const arma::mat& A, const arma::vec& y);
+RcppExport SEXP _sglssnal_trans_times(SEXP ASEXP, SEXP ySEXP) {
+BEGIN_RCPP
+    Rcpp::RObject rcpp_result_gen;
+    Rcpp::RNGScope rcpp_rngScope_gen;
+    Rcpp::traits::input_parameter< const arma::mat& >::type A(ASEXP);
+    Rcpp::traits::input_parameter< const arma::vec& >::type y(ySEXP);
+    rcpp_result_gen = Rcpp::wrap(trans_times(A, y));
+    return rcpp_result_gen;
+END_RCPP
+}
 // prox
 Rcpp::NumericVector prox(const arma::vec& v, double lam1, double lam2, const Rcpp::List& gs_list);
 RcppExport SEXP _sglssnal_prox(SEXP vSEXP, SEXP lam1SEXP, SEXP lam2SEXP, SEXP gs_listSEXP) {
@@ -146,6 +171,8 @@ static const R_CallMethodDef CallEntries[] = {
     {"_sglssnal_apply_q", (DL_FUNC) &_sglssnal_apply_q, 2},
     {"_sglssnal_conjgrad_linsolver_interface", (DL_FUNC) &_sglssnal_conjgrad_linsolver_interface, 10},
     {"_sglssnal_conjgrad_linsolver_interface_dense", (DL_FUNC) &_sglssnal_conjgrad_linsolver_interface_dense, 10},
+    {"_sglssnal_shift_scale_columns", (DL_FUNC) &_sglssnal_shift_scale_columns, 3},
+    {"_sglssnal_trans_times", (DL_FUNC) &_sglssnal_trans_times, 2},
     {"_sglssnal_prox", (DL_FUNC) &_sglssnal_prox, 4},
     {"_sglssnal_new_gram_cache", (DL_FUNC) &_sglssnal_new_gram_cache, 0},
     {"_sglssnal_sglssnal_main_interface", (DL_FUNC) &_sglssnal_sglssnal_main_interface, 11},

@@ -222,6 +222,16 @@ public:
     return total;
   }
 
+  // Number of updates outer() makes for the columns one by one.
+  double outer_updates() const {
+    double total = 0;
+    for (uword col : cols) {
+      double size = A.col_ptrs[col + 1] - A.col_ptrs[col];
+      total += 0.5 * size * size;
+    }
+    return total;
+  }
+
   vec times(const vec &w) const {
     vec out = zeros(A.n_rows);
     for (uword j = 0; j < cols.size(); j++) {
@@ -469,6 +479,15 @@ int max_trial_iterations(const SparseColumns &AJ) {
   return direct < 5 * iteration ? 0 : std::min(500.0, direct / iteration);
 }
 
+// The same, for iterations on the n x n system in place of forming it.
+int max_trial_iterations_on_rows(const DenseColumns &, double) { return 0; }
+
+int max_trial_iterations_on_rows(const SparseColumns &AJ, double n) {
+  double iteration = 2.0 * AJ.nnz() + 10 * n;
+  double direct = AJ.outer_updates() + n * n + n * n * n / 100;
+  return direct < 5 * iteration ? 0 : std::min(500.0, direct / iteration);
+}
+
 // The same, for iterations that multiply by a cached Gram matrix of k columns.
 // By operation counts it would be k / 6, but a factorization makes much better
 // use of the processor than such a product, which waits for memory. Below 500
@@ -516,20 +535,8 @@ List conjgrad_linsolver(const MatType &A, const arma::vec &rhs,
   ActiveSet active = find_active_set(u, lam1, lam2, gs, sig);
   // With no active columns the Newton matrix is just the identity.
   if (active.num_cols() > 0) {
-    if (solver == 1) {
-      arma::mat V = outer(A, active);
-      V.diag() += 1;
-      if (center) {
-        // V = I + AMA' becomes HVH + 11'/n = I + HAMA'H.
-        rowvec col_means = mean(V, 0);
-        double grand_mean = mean(col_means);
-        V.each_row() -= col_means;
-        V.each_col() -= col_means.t();
-        V += grand_mean + 1.0 / n;
-      }
-      dy = solve_spd(V, rhs);
-    } else if (solver == 3 && active.num_cols() > (uword)n) {
-      par["matrix_free"] = true;
+    // Solves the n x n system by matrix-free iterations.
+    auto iterate_on_rows = [&](List &pcg_par) {
       auto AJ = columns(A, active.cols);
       MatVecFun Afun = [&](const arma::vec &r) -> arma::vec {
         arma::vec out = newton_times(AJ, active, r);
@@ -538,10 +545,45 @@ List conjgrad_linsolver(const MatType &A, const arma::vec &rhs,
         }
         return out;
       };
-      List result = psqmrGL(Afun, rhs, par);
+      List result = psqmrGL(Afun, rhs, pcg_par);
       dy = as<arma::vec>(result["x"]);
       resnrm = as<arma::vec>(result["resnrm"]);
       solve_ok = as<int>(result["solve_ok"]);
+    };
+    bool give_up = par.containsElementNamed("skip_trial") &&
+                   as<bool>(par["skip_trial"]);
+
+    if (solver == 1) {
+      int trial =
+          give_up ? 0 : max_trial_iterations_on_rows(columns(A, active.cols), n);
+      bool solved = false;
+      if (trial > 0) {
+        List trial_par = clone(par);
+        trial_par["maxit"] = trial;
+        iterate_on_rows(trial_par);
+        solved = solve_ok == 1;
+        par["skip_trial"] = !solved;
+      }
+      if (solved) {
+        par["matrix_free"] = true;
+      } else {
+        arma::mat V = outer(A, active);
+        V.diag() += 1;
+        if (center) {
+          // V = I + AMA' becomes HVH + 11'/n = I + HAMA'H.
+          rowvec col_means = mean(V, 0);
+          double grand_mean = mean(col_means);
+          V.each_row() -= col_means;
+          V.each_col() -= col_means.t();
+          V += grand_mean + 1.0 / n;
+        }
+        dy = solve_spd(V, rhs);
+        resnrm = {0.0};
+        solve_ok = 1;
+      }
+    } else if (solver == 3 && active.num_cols() > (uword)n) {
+      par["matrix_free"] = true;
+      iterate_on_rows(par);
     } else {
       auto AJ = columns(A, active.cols);
       arma::vec rhs_reduced = active.root_times(AJ.trans_times(rhs));
@@ -570,8 +612,6 @@ List conjgrad_linsolver(const MatType &A, const arma::vec &rhs,
       // fewer iterations than a factorization is worth. If this one does
       // not, neither will the rest of the solve at this lambda.
       bool solved = false;
-      bool give_up = par.containsElementNamed("skip_trial") &&
-                     as<bool>(par["skip_trial"]);
       int trial = give_up ? 0 : max_trial_iterations(AJ);
       if (solver == 3) {
         iterate(par, matrix_free);

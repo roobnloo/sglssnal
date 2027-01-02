@@ -24,6 +24,7 @@
   faster when many coefficients are nonzero, since it keeps the inner products of
   the columns of `A` from one step to the next. Solutions are the same to within
   `stoptol`.
+* `cv.sglssnal()` is faster, and so is the preparation of a dense `A`.
 * `sglssnal()` now works with more than 65,535 columns. Previously it stopped with
   "SpMat::init(): requested size is too large".
 * `sglssnal()` no longer fails with "eigen decomposition failed" when `A` has a

@@ -63,13 +63,16 @@ per outer iteration, which calls `conjgrad_linsolver` for the Newton
 direction. When the previous lambda's Newton systems were not solved by
 matrix-free iterations, `sigma` starts at 0.04 times its last value
 (`sigma_start`), which saves a quarter or so of the Newton steps; with
-matrix-free iterations a larger `sigma` costs more than it saves.
+matrix-free iterations a larger `sigma` costs more than it saves. Such a fit
+takes up to two extra outer iterations to get well inside `stoptol`
+(`extra_steps`); without them some fits are less accurate than from a cold start.
 `conjgrad_linsolver` picks one of three solver modes based on `n` and the active-set
 size (`nnz` of the current primal iterate, not `A`'s own sparsity). All three
 work with the same factor `D = A_J M^{1/2}` (`A_J` the active columns, `M` the
 generalized Jacobian of the prox, one identity-plus-rank-one block per group;
 see `ActiveSet`), and the Newton matrix is `I + D D^T`. Mode 1
-builds that dense `n x n` system and solves it with `arma::solve`;
+builds that dense `n x n` system and solves it with `arma::solve`, unless `A` is
+sparse and a capped number of iterations will do (`max_trial_iterations_on_rows`);
 mode 2 builds the dense, reduced Woodbury system `I + D^T D`; mode 3 (the
 large/dense regime, matching the `conjgrad`-flavored naming) never
 materializes either and instead runs `psqmrGL` — a hand-ported preconditioned
