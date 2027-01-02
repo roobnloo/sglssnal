@@ -33,9 +33,15 @@
 #' * `group`, `pfgroup`, `standardize`: The arguments of the same name.
 #' * `call`: The matched call.
 #' * `cv_info`: List containing the lambdas, cross-validation errors (`cvm`, the
-#'   squared prediction error summed over all held-out observations), the index
-#'   of the optimal lambda, and the number of folds.
-#' @seealso [print.sglssnal()] and [summary.sglssnal()] to inspect a fit.
+#'   squared prediction error summed over all held-out observations), their
+#'   standard errors (`cvsd`, on the same scale), the number of folds, and the
+#'   indices of two lambdas: `cv_lambda_id`, with the smallest error, and
+#'   `cv_lambda_1se_id`, the largest lambda whose error is within one standard
+#'   error of the smallest. The standard errors come from how much the mean error
+#'   differs between folds, so they are rough when there are few folds.
+#' @seealso [coef.sglssnal()] and [predict.sglssnal()], which take
+#'   `s = "lambda.min"` and `s = "lambda.1se"`; [print.sglssnal()] and
+#'   [summary.sglssnal()] to inspect a fit.
 #' @examples
 #' set.seed(1)
 #' n <- 50
@@ -46,7 +52,9 @@
 #' group <- rep(1:4, each = 5)
 #'
 #' cvfit <- cv.sglssnal(A, b, group, nlambda = 10, nfolds = 3)
-#' cvfit$cv_info$cv_lambda_id
+#' cvfit
+#' coef(cvfit, s = "lambda.min")
+#' predict(cvfit, A[1:3, ], s = "lambda.1se")
 #' @export
 cv.sglssnal <- function(
   A, b, group, alpha = 0.05, lambda = NULL,
@@ -113,7 +121,7 @@ cv.sglssnal <- function(
   lambdas <- fit$lambda
   nlambda <- length(lambdas)
 
-  cv_err <- numeric(nlambda)
+  fold_err <- matrix(0, nfolds, nlambda)
   fold_failures <- integer(nfolds)
 
   for (t in 1:nfolds) {
@@ -140,18 +148,18 @@ cv.sglssnal <- function(
     )
     fold_failures[t] <- sum(!converged(result))
 
-    fitted <- unname(as.matrix(Atest %*% result$x))
+    fitted <- unname(as.matrix(times_solution(Atest, result$x)))
     errors <- btest - rep(result$x0, each = length(btest)) - fitted
-    cv_err <- cv_err + colSums(errors^2)
+    fold_err[t, ] <- colSums(errors^2)
 
     if (!is.null(pb)) utils::setTxtProgressBar(pb, t + 1)
   }
 
-  min_lambda_id <- which.min(cv_err)
+  cv <- cv_statistics(fold_err, tabulate(foldid, nfolds))
   if (verbose >= 2L) {
     cat(sprintf(
       "\nSmallest cross-validation error at lambda %d of %d (%.4g)\n",
-      min_lambda_id, nlambda, lambdas[min_lambda_id]
+      cv$min, nlambda, lambdas[cv$min]
     ))
   }
 
@@ -159,8 +167,10 @@ cv.sglssnal <- function(
   cv_info <- list(
     alpha = alpha,
     lambda = lambdas,
-    cvm = cv_err,
-    cv_lambda_id = min_lambda_id,
+    cvm = cv$cvm,
+    cvsd = cv$cvsd,
+    cv_lambda_id = cv$min,
+    cv_lambda_1se_id = cv$one_se,
     nfolds = nfolds
   )
   fit$cv_info <- cv_info

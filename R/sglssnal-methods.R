@@ -1,7 +1,24 @@
 #' Extract estimated coefficients from a `sglssnal` object
 #' @param object Fitted object of class `sglssnal`.
+#' @param s Which lambdas to use:
+#'   * `NULL` (default): every lambda the fit was computed at.
+#'   * `"lambda.min"` or `"lambda.1se"`, for a fit from [cv.sglssnal()]: the
+#'     lambda with the smallest cross-validation error, or the largest lambda
+#'     whose error is within one standard error of it.
+#'   * A numeric vector of lambda values. See the section on interpolation.
 #' @param ... Additional arguments passed to or from other methods.
-#' @return A numeric matrix of estimated coefficients.
+#' @return A matrix with an intercept row followed by one row per coefficient,
+#'   and one column per lambda.
+#' @section Interpolation:
+#'   At a lambda on the fitted path, a numeric `s` gives the fitted solution.
+#'   Between two of them it gives their linear interpolation, as in `glmnet` and
+#'   `sparsegl`. That is an approximation: it is not the solution at `s`, and it
+#'   has a nonzero wherever either neighbor does. For the solution itself, refit
+#'   with `s` included in `lambda`.
+#'
+#'   Outside the path, `s` gives the nearest end, with a warning. There is no
+#'   warning above a path that starts with an all-zero solution, since that is
+#'   then also the solution at `s`.
 #' @examples
 #' set.seed(1)
 #' n <- 50
@@ -12,20 +29,24 @@
 #'
 #' fit <- sglssnal(A, b, group, lambda = 0.5, alpha = 0.5)
 #' coef(fit)
+#'
+#' path <- sglssnal(A, b, group, nlambda = 10, alpha = 0.5)
+#' coef(path, s = c(1, 0.5))
 #' @method coef sglssnal
 #' @export
-coef.sglssnal <- function(object, ...) {
-  x0 <- matrix(object$x0, nrow = 1)
+coef.sglssnal <- function(object, s = NULL, ...) {
+  solution <- solution_at(object, s)
+  x0 <- matrix(solution$x0, nrow = 1)
   rownames(x0) <- "(Intercept)"
-  x <- rbind2(x0, object$x)
+  x <- rbind2(x0, solution$x)
   return(x)
 }
 
 #' Predict method for `sglssnal` objects
-#' @param object Fitted object of class `sglssnal`.
+#' @inheritParams coef.sglssnal
 #' @param newdata A matrix of new data.
-#' @param ... Additional arguments passed to or from other methods.
 #' @return A numeric matrix of predictions, with columns corresponding to lambda values.
+#' @inheritSection coef.sglssnal Interpolation
 #' @examples
 #' set.seed(1)
 #' n <- 50
@@ -36,13 +57,17 @@ coef.sglssnal <- function(object, ...) {
 #'
 #' fit <- sglssnal(A, b, group, lambda = 0.5, alpha = 0.5)
 #' predict(fit, A)
+#'
+#' cvfit <- cv.sglssnal(A, b, group, nlambda = 10, alpha = 0.5, nfolds = 3)
+#' predict(cvfit, A[1:3, ], s = "lambda.min")
 #' @method predict sglssnal
 #' @export
-predict.sglssnal <- function(object, newdata, ...) {
-  result <- newdata %*% object$x
+predict.sglssnal <- function(object, newdata, s = NULL, ...) {
+  solution <- solution_at(object, s)
+  result <- times_solution(newdata, solution$x)
   if (object$intercept) {
     # One intercept per lambda, i.e. per column of result
-    result <- result + rep(object$x0, each = nrow(result))
+    result <- result + rep(solution$x0, each = nrow(result))
   }
   return(result)
 }
@@ -50,10 +75,11 @@ predict.sglssnal <- function(object, newdata, ...) {
 #' Print or summarize a `sglssnal` fit
 #' @description `print()` shows one row per lambda: the number of nonzero
 #'   coefficients and of groups containing one, the iterations used, and whether
-#'   the solver converged. For a cross-validated fit it shows the selected lambda
+#'   the solver converged. For a cross-validated fit it shows the lambdas
+#'   selected by `s = "lambda.min"` and `s = "lambda.1se"` in [coef.sglssnal()]
 #'   instead. `summary()` adds the objective value, relative duality gap, mean
 #'   squared error and time for each lambda and, for a cross-validated fit, the
-#'   cross-validation error.
+#'   cross-validation error and its standard error.
 #'
 #'   Given `A`, `summary()` also estimates the degrees of freedom `df` of each fit
 #'   (Vaiter et al. 2012): how strongly the fitted values respond to `b`, plus one
@@ -113,10 +139,10 @@ print.cv.sglssnal <- function(x, digits = max(3, getOption("digits") - 3), ...) 
     "%d-fold cross-validation over %d lambda value%s. Selected:\n\n",
     s$nfolds, nrow(s$path), if (nrow(s$path) != 1) "s" else ""
   ))
-  print(
-    s$path[s$selected, c("lambda", "cv_error", "nonzero", "groups", "converged")],
-    digits = digits, ...
-  )
+  columns <- c("lambda", "cv_error", "cv_se", "nonzero", "groups", "converged")
+  selected <- s$path[s$selected, intersect(columns, names(s$path))]
+  rownames(selected) <- names(s$selected)
+  print(selected, digits = digits, ...)
   invisible(x)
 }
 
@@ -160,6 +186,7 @@ summary.sglssnal <- function(object, A = NULL, ...) {
   }
   if (!is.null(object$cv_info)) {
     path$cv_error <- object$cv_info$cvm
+    path$cv_se <- object$cv_info$cvsd
   }
 
   structure(
@@ -172,7 +199,10 @@ summary.sglssnal <- function(object, A = NULL, ...) {
       intercept = object$intercept,
       path = path,
       nfolds = object$cv_info$nfolds,
-      selected = object$cv_info$cv_lambda_id
+      selected = c(
+        lambda.min = object$cv_info$cv_lambda_id,
+        lambda.1se = object$cv_info$cv_lambda_1se_id
+      )
     ),
     class = "summary.sglssnal"
   )
@@ -194,9 +224,13 @@ print.summary.sglssnal <- function(x, digits = max(3, getOption("digits") - 3), 
   ))
   if (!is.null(x$selected)) {
     cat(sprintf(
-      "Selected by %d-fold cross-validation: %s (lambda = %s)\n",
-      x$nfolds, rownames(x$path)[x$selected],
-      format(x$path$lambda[x$selected], digits = digits)
+      "Selected by %d-fold cross-validation: %s\n", x$nfolds,
+      paste0(
+        names(x$selected), " = ",
+        vapply(x$path$lambda[x$selected], format, "", digits = digits),
+        " (", rownames(x$path)[x$selected], ")",
+        collapse = ", "
+      )
     ))
   }
   invisible(x)

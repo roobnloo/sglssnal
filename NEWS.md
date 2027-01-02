@@ -54,3 +54,13 @@
 # sglssnal 0.1.0
 
 * Initial CRAN submission.
+* `coef()` and `predict()` have a new argument `s` to choose lambdas:
+  `"lambda.min"` or `"lambda.1se"` for a cross-validated fit, or numeric values,
+  interpolating linearly between fitted lambdas. Without it they return every
+  lambda, as before.
+* `cv.sglssnal()` now returns the standard errors of the cross-validation errors,
+  `cv_info$cvsd`, and the index of the largest lambda within one standard error of
+  the smallest error, `cv_info$cv_lambda_1se_id`. `print()` and `summary()` show
+  both.
+* `cv.sglssnal()` and `predict()` no longer fail with a C stack or infinite
+  recursion error for a matrix of class `"AsIs"`, such as `riboflavin$A`.
