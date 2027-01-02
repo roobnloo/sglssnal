@@ -19,9 +19,16 @@
   systems iteratively.
 * `sglssnal()` now uses the same replacement for a sparse `A` with many more rows
   than columns, when it has enough nonzero entries for that to be faster.
+* `sglssnal()` is faster for a wide `A`: at each lambda it leaves out groups that
+  a screening rule says are zero, and checks afterward that they are. It is also
+  faster when many coefficients are nonzero, since it keeps the inner products of
+  the columns of `A` from one step to the next. Solutions are the same to within
+  `stoptol`.
+* `cv.sglssnal()` is faster, and so is the preparation of a dense `A`.
+* `sglssnal()` now works with more than 65,535 columns. Previously it stopped with
+  "SpMat::init(): requested size is too large".
 * `sglssnal()` no longer fails with "eigen decomposition failed" when `A` has a
   single column or rank one.
-
 * `sglssnal()` and `cv.sglssnal()` now warn, once per call, when some lambdas did
   not converge within `maxit` iterations. Previously this was only visible in
   `fit$info` or with `verbose = 2`.

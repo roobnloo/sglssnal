@@ -74,9 +74,58 @@ BEGIN_RCPP
     return rcpp_result_gen;
 END_RCPP
 }
+// shift_scale_columns
+Rcpp::NumericMatrix shift_scale_columns(const Rcpp::NumericMatrix& A, const Rcpp::NumericVector& shift, const Rcpp::NumericVector& scale);
+RcppExport SEXP _sglssnal_shift_scale_columns(SEXP ASEXP, SEXP shiftSEXP, SEXP scaleSEXP) {
+BEGIN_RCPP
+    Rcpp::RObject rcpp_result_gen;
+    Rcpp::RNGScope rcpp_rngScope_gen;
+    Rcpp::traits::input_parameter< const Rcpp::NumericMatrix& >::type A(ASEXP);
+    Rcpp::traits::input_parameter< const Rcpp::NumericVector& >::type shift(shiftSEXP);
+    Rcpp::traits::input_parameter< const Rcpp::NumericVector& >::type scale(scaleSEXP);
+    rcpp_result_gen = Rcpp::wrap(shift_scale_columns(A, shift, scale));
+    return rcpp_result_gen;
+END_RCPP
+}
+// trans_times
+Rcpp::NumericVector trans_times(const arma::mat& A, const arma::vec& y);
+RcppExport SEXP _sglssnal_trans_times(SEXP ASEXP, SEXP ySEXP) {
+BEGIN_RCPP
+    Rcpp::RObject rcpp_result_gen;
+    Rcpp::RNGScope rcpp_rngScope_gen;
+    Rcpp::traits::input_parameter< const arma::mat& >::type A(ASEXP);
+    Rcpp::traits::input_parameter< const arma::vec& >::type y(ySEXP);
+    rcpp_result_gen = Rcpp::wrap(trans_times(A, y));
+    return rcpp_result_gen;
+END_RCPP
+}
+// prox
+Rcpp::NumericVector prox(const arma::vec& v, double lam1, double lam2, const Rcpp::List& gs_list);
+RcppExport SEXP _sglssnal_prox(SEXP vSEXP, SEXP lam1SEXP, SEXP lam2SEXP, SEXP gs_listSEXP) {
+BEGIN_RCPP
+    Rcpp::RObject rcpp_result_gen;
+    Rcpp::RNGScope rcpp_rngScope_gen;
+    Rcpp::traits::input_parameter< const arma::vec& >::type v(vSEXP);
+    Rcpp::traits::input_parameter< double >::type lam1(lam1SEXP);
+    Rcpp::traits::input_parameter< double >::type lam2(lam2SEXP);
+    Rcpp::traits::input_parameter< const Rcpp::List& >::type gs_list(gs_listSEXP);
+    rcpp_result_gen = Rcpp::wrap(prox(v, lam1, lam2, gs_list));
+    return rcpp_result_gen;
+END_RCPP
+}
+// new_gram_cache
+SEXP new_gram_cache();
+RcppExport SEXP _sglssnal_new_gram_cache() {
+BEGIN_RCPP
+    Rcpp::RObject rcpp_result_gen;
+    Rcpp::RNGScope rcpp_rngScope_gen;
+    rcpp_result_gen = Rcpp::wrap(new_gram_cache());
+    return rcpp_result_gen;
+END_RCPP
+}
 // sglssnal_main_interface
-List sglssnal_main_interface(const arma::sp_mat& A, const arma::vec& b, double lam1, double lam2, const List& gs_list, const List& parmain, const arma::vec& y0, const arma::vec& z0, const arma::vec& x0, bool intercept);
-RcppExport SEXP _sglssnal_sglssnal_main_interface(SEXP ASEXP, SEXP bSEXP, SEXP lam1SEXP, SEXP lam2SEXP, SEXP gs_listSEXP, SEXP parmainSEXP, SEXP y0SEXP, SEXP z0SEXP, SEXP x0SEXP, SEXP interceptSEXP) {
+List sglssnal_main_interface(const arma::sp_mat& A, const arma::vec& b, double lam1, double lam2, const List& gs_list, const List& parmain, const arma::vec& y0, const arma::vec& z0, const arma::vec& x0, bool intercept, SEXP cache);
+RcppExport SEXP _sglssnal_sglssnal_main_interface(SEXP ASEXP, SEXP bSEXP, SEXP lam1SEXP, SEXP lam2SEXP, SEXP gs_listSEXP, SEXP parmainSEXP, SEXP y0SEXP, SEXP z0SEXP, SEXP x0SEXP, SEXP interceptSEXP, SEXP cacheSEXP) {
 BEGIN_RCPP
     Rcpp::RObject rcpp_result_gen;
     Rcpp::RNGScope rcpp_rngScope_gen;
@@ -90,13 +139,14 @@ BEGIN_RCPP
     Rcpp::traits::input_parameter< const arma::vec& >::type z0(z0SEXP);
     Rcpp::traits::input_parameter< const arma::vec& >::type x0(x0SEXP);
     Rcpp::traits::input_parameter< bool >::type intercept(interceptSEXP);
-    rcpp_result_gen = Rcpp::wrap(sglssnal_main_interface(A, b, lam1, lam2, gs_list, parmain, y0, z0, x0, intercept));
+    Rcpp::traits::input_parameter< SEXP >::type cache(cacheSEXP);
+    rcpp_result_gen = Rcpp::wrap(sglssnal_main_interface(A, b, lam1, lam2, gs_list, parmain, y0, z0, x0, intercept, cache));
     return rcpp_result_gen;
 END_RCPP
 }
 // sglssnal_main_interface_dense
-List sglssnal_main_interface_dense(const arma::mat& A, const arma::vec& b, double lam1, double lam2, const List& gs_list, const List& parmain, const arma::vec& y0, const arma::vec& z0, const arma::vec& x0, bool intercept);
-RcppExport SEXP _sglssnal_sglssnal_main_interface_dense(SEXP ASEXP, SEXP bSEXP, SEXP lam1SEXP, SEXP lam2SEXP, SEXP gs_listSEXP, SEXP parmainSEXP, SEXP y0SEXP, SEXP z0SEXP, SEXP x0SEXP, SEXP interceptSEXP) {
+List sglssnal_main_interface_dense(const arma::mat& A, const arma::vec& b, double lam1, double lam2, const List& gs_list, const List& parmain, const arma::vec& y0, const arma::vec& z0, const arma::vec& x0, bool intercept, SEXP cache);
+RcppExport SEXP _sglssnal_sglssnal_main_interface_dense(SEXP ASEXP, SEXP bSEXP, SEXP lam1SEXP, SEXP lam2SEXP, SEXP gs_listSEXP, SEXP parmainSEXP, SEXP y0SEXP, SEXP z0SEXP, SEXP x0SEXP, SEXP interceptSEXP, SEXP cacheSEXP) {
 BEGIN_RCPP
     Rcpp::RObject rcpp_result_gen;
     Rcpp::RNGScope rcpp_rngScope_gen;
@@ -110,7 +160,8 @@ BEGIN_RCPP
     Rcpp::traits::input_parameter< const arma::vec& >::type z0(z0SEXP);
     Rcpp::traits::input_parameter< const arma::vec& >::type x0(x0SEXP);
     Rcpp::traits::input_parameter< bool >::type intercept(interceptSEXP);
-    rcpp_result_gen = Rcpp::wrap(sglssnal_main_interface_dense(A, b, lam1, lam2, gs_list, parmain, y0, z0, x0, intercept));
+    Rcpp::traits::input_parameter< SEXP >::type cache(cacheSEXP);
+    rcpp_result_gen = Rcpp::wrap(sglssnal_main_interface_dense(A, b, lam1, lam2, gs_list, parmain, y0, z0, x0, intercept, cache));
     return rcpp_result_gen;
 END_RCPP
 }
@@ -120,8 +171,12 @@ static const R_CallMethodDef CallEntries[] = {
     {"_sglssnal_apply_q", (DL_FUNC) &_sglssnal_apply_q, 2},
     {"_sglssnal_conjgrad_linsolver_interface", (DL_FUNC) &_sglssnal_conjgrad_linsolver_interface, 10},
     {"_sglssnal_conjgrad_linsolver_interface_dense", (DL_FUNC) &_sglssnal_conjgrad_linsolver_interface_dense, 10},
-    {"_sglssnal_sglssnal_main_interface", (DL_FUNC) &_sglssnal_sglssnal_main_interface, 10},
-    {"_sglssnal_sglssnal_main_interface_dense", (DL_FUNC) &_sglssnal_sglssnal_main_interface_dense, 10},
+    {"_sglssnal_shift_scale_columns", (DL_FUNC) &_sglssnal_shift_scale_columns, 3},
+    {"_sglssnal_trans_times", (DL_FUNC) &_sglssnal_trans_times, 2},
+    {"_sglssnal_prox", (DL_FUNC) &_sglssnal_prox, 4},
+    {"_sglssnal_new_gram_cache", (DL_FUNC) &_sglssnal_new_gram_cache, 0},
+    {"_sglssnal_sglssnal_main_interface", (DL_FUNC) &_sglssnal_sglssnal_main_interface, 11},
+    {"_sglssnal_sglssnal_main_interface_dense", (DL_FUNC) &_sglssnal_sglssnal_main_interface_dense, 11},
     {NULL, NULL, 0}
 };
 

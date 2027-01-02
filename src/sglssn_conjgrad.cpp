@@ -66,7 +66,15 @@ const char *describe_exit(int breakyes) {
 
 } // namespace
 
-List findstep_impl(const arma::vec &b, double sig, double psi_y0,
+// Where the line search ended up.
+struct Step {
+  double psi_y;
+  vec u, Prox_u, sigProx_u, z, y, Aty;
+  double alp;
+  int iter;
+};
+
+Step findstep_impl(const arma::vec &b, double sig, double psi_y0,
                    const arma::vec &u0, const arma::vec &Prox_u0,
                    const arma::vec &sigProx_u0, const arma::vec &z0,
                    const arma::vec &y0, const arma::vec &Aty0,
@@ -88,10 +96,7 @@ List findstep_impl(const arma::vec &b, double sig, double psi_y0,
     if (printsub) {
       print_line_search(alp, 0, "no ascent direction");
     }
-    return List::create(
-        Named("psi_y") = psi_y0, Named("u") = u0, Named("Prox_u") = Prox_u0,
-        Named("sigProx_u") = sigProx_u0, Named("z") = z0, Named("y") = y0,
-        Named("Aty") = Aty0, Named("alp") = alp, Named("iter") = 0);
+    return { psi_y0, u0, Prox_u0, sigProx_u0, z0, y0, Aty0, alp, 0};
   }
 
   double alp = 1, alpconst = 0.5, LB = 0, UB = 1, psi_y = psi_y0;
@@ -121,10 +126,7 @@ List findstep_impl(const arma::vec &b, double sig, double psi_y0,
         if (printsub)
           print_line_search(alp, iter, "full step");
         Aty = Aty0 + alp * Atdy;
-        return List::create(
-            Named("psi_y") = psi_y, Named("u") = u, Named("Prox_u") = Prox_u,
-            Named("sigProx_u") = sigProx_u, Named("z") = z, Named("y") = y,
-            Named("Aty") = Aty, Named("alp") = alp, Named("iter") = iter);
+        return { psi_y, u, Prox_u, sigProx_u, z, y, Aty, alp, iter};
       }
     }
 
@@ -135,10 +137,7 @@ List findstep_impl(const arma::vec &b, double sig, double psi_y0,
         if (printsub)
           print_line_search(alp, iter, "ok");
         Aty = Aty0 + alp * Atdy;
-        return List::create(
-            Named("psi_y") = psi_y, Named("u") = u, Named("Prox_u") = Prox_u,
-            Named("sigProx_u") = sigProx_u, Named("z") = z, Named("y") = y,
-            Named("Aty") = Aty, Named("alp") = alp, Named("iter") = iter);
+        return { psi_y, u, Prox_u, sigProx_u, z, y, Aty, alp, iter};
       }
     }
 
@@ -157,10 +156,8 @@ List findstep_impl(const arma::vec &b, double sig, double psi_y0,
   }
   if (printsub)
     print_line_search(alp, iter, "iteration limit");
-  return List::create(Named("psi_y") = psi_y, Named("u") = u,
-                      Named("Prox_u") = Prox_u, Named("sigProx_u") = sigProx_u,
-                      Named("z") = z, Named("y") = y, Named("Aty") = Aty,
-                      Named("alp") = alp, Named("iter") = iter);
+  return {psi_y, std::move(u), std::move(Prox_u), std::move(sigProx_u),
+            std::move(z), std::move(y), std::move(Aty), alp, iter};
 }
 
 // With `intercept`, the subproblem is solved for the column-centered design
@@ -173,7 +170,7 @@ List sglssn_conjgrad(const arma::vec &y0, const arma::vec &Aty0,
                      const MatType &A, const arma::vec &b, double lam1,
                      double lam2, const GroupStruct &gs, List &par,
                      bool printsub, int maxitersub, double tol,
-                     bool intercept) {
+                     bool intercept, GramCache &cache) {
   int breakyes = 0;
   double tiny = 1e-10;
   int maxitpsqmr = 500;
@@ -273,7 +270,7 @@ List sglssn_conjgrad(const arma::vec &y0, const arma::vec &Aty0,
     par["nnz"] = nnz;
 
     List result = conjgrad_linsolver(A, rhs, u, lam1, lam2, gs, nnz, sig, par,
-                                     intercept);
+                                     intercept, cache);
     arma::vec dy = as<arma::vec>(result["dy"]);
     arma::vec resnrm = as<arma::vec>(result["resnrm"]);
     int solve_ok = as<int>(result["solve_ok"]);
@@ -290,18 +287,18 @@ List sglssn_conjgrad(const arma::vec &y0, const arma::vec &Aty0,
     int stepop = (itersub <= 3 && dualinf_sub > 1e-4) || (itersub < 3) ? 1 : 2;
     double steptol = 1e-5;
 
-    List step_result =
+    Step step =
         findstep_impl(b, sig, psi_y, u, Prox_u, x, z, y, Aty, dy, Atdy, lam1,
                       lam2, gs, steptol, stepop, printsub);
-    psi_y = as<double>(step_result["psi_y"]);
-    u = as<arma::vec>(step_result["u"]);
-    Prox_u = as<arma::vec>(step_result["Prox_u"]);
-    x = as<arma::vec>(step_result["sigProx_u"]);
-    z = as<arma::vec>(step_result["z"]);
-    y = as<arma::vec>(step_result["y"]);
-    Aty = as<arma::vec>(step_result["Aty"]);
-    double alp = as<double>(step_result["alp"]);
-    int iterstep = as<int>(step_result["iter"]);
+    psi_y = step.psi_y;
+    u = std::move(step.u);
+    Prox_u = std::move(step.Prox_u);
+    x = std::move(step.sigProx_u);
+    z = std::move(step.z);
+    y = std::move(step.y);
+    Aty = std::move(step.Aty);
+    double alp = step.alp;
+    int iterstep = step.iter;
 
     solve_ok_vec[itersub - 1] = solve_ok;
     psqmr_vec[itersub - 1] = iterpsqmr;
@@ -436,11 +433,11 @@ sglssn_conjgrad<sp_mat>(const vec &y0, const vec &Aty0, const vec &x0,
                         const vec &Ax0, const sp_mat &A, const vec &b,
                         double lam1, double lam2, const GroupStruct &gs,
                         List &par, bool printsub, int maxitersub, double tol,
-                        bool intercept);
+                        bool intercept, GramCache &cache);
 
 template List sglssn_conjgrad<mat>(const vec &y0, const vec &Aty0,
                                    const vec &x0, const vec &Ax0, const mat &A,
                                    const vec &b, double lam1, double lam2,
                                    const GroupStruct &gs, List &par,
                                    bool printsub, int maxitersub, double tol,
-                                   bool intercept);
+                                   bool intercept, GramCache &cache);

@@ -9,76 +9,38 @@ arma::vec proximal_l1(const arma::vec &w, double lam) {
   return clamp(w - lam, 0.0, datum::inf) - clamp(-w - lam, 0.0, datum::inf);
 }
 
-arma::vec proximal_l2(const arma::vec &z, double lam, const GroupStruct &gs) {
-  if (lam < 0) {
-    Rcpp::stop("lam must be non-negative");
-  }
-
-  arma::vec result = z;
-
-  for (uword i = 0; i < gs.num_group; ++i) {
-    int kstart = gs.ind(0, i);
-    int kend = gs.ind(1, i);
-    double w = lam * gs.ind(2, i);
-
-    double l2norm = norm(z.subvec(kstart, kend), 2);
-    if (l2norm > w) {
-      result.subvec(kstart, kend) = (1 - w / l2norm) * z.subvec(kstart, kend);
-    } else {
-      result.subvec(kstart, kend).zeros();
-    }
-  }
-
-  return result;
-}
-
-arma::vec projection_l2(const arma::vec &z, double lam, const GroupStruct &gs,
-                        arma::vec &grp_norms) {
-  if (lam < 0) {
-    Rcpp::stop("lam must be non-negative");
-  }
-  if (grp_norms.n_elem != gs.num_group) {
-    Rcpp::stop(
-        "grp_norms must have the same number of elements as gs.num_group");
-  }
-
-  arma::vec Pz(size(z));
-
-  for (uword i = 0; i < gs.num_group; ++i) {
-    int kstart = gs.ind(0, i);
-    int kend = gs.ind(1, i);
-    double w = lam * gs.ind(2, i);
-
-    arma::vec group_z = z.subvec(kstart, kend);
-    double l2norm = norm(group_z, 2);
-
-    if (l2norm > w) {
-      Pz.subvec(kstart, kend) = (w / l2norm) * group_z;
-      grp_norms(i) = l2norm;
-    } else {
-      Pz.subvec(kstart, kend) = group_z;
-      grp_norms(i) = 0;
-    }
-  }
-
-  return Pz;
-}
-
 arma::vec proximal_combo(const arma::vec &v, double lam1, double lam2,
                          const GroupStruct &gs) {
-  vec utmp = proximal_l1(v, lam1);
-  vec u = gs.pma * utmp;
-  vec grp_norms(gs.num_group);
-  u = projection_l2(u, lam2, gs, grp_norms);
-  u = utmp - gs.pma.t() * u;
+  if (lam2 < 0) {
+    Rcpp::stop("lam must be non-negative");
+  }
+  vec u = proximal_l1(v, lam1);
+  for (uword k = 0; k < gs.num_group; k++) {
+    double l2norm = gs.norm_of(u, k);
+    if (l2norm == 0) {
+      continue;
+    }
+    double radius = lam2 * gs.weight(k);
+    double keep = l2norm > radius ? 1 - radius / l2norm : 0;
+    for (uword e = gs.start(k); e < gs.end(k); e++) {
+      u[gs.elem_ids[e]] *= keep;
+    }
+  }
   return u;
 }
 
-double group_l2_norm(const arma::vec &z, const GroupStruct &gs) {
-  double sum_norms = 0;
-  for (uword i = 0; i < gs.num_group; ++i) {
-    sum_norms += gs.ind(2, i) * norm(z.subvec(gs.ind(0, i), gs.ind(1, i)), 2);
-  }
+// proximal_combo() for the screening in R/screening.R.
+// [[Rcpp::export]]
+Rcpp::NumericVector prox(const arma::vec &v, double lam1, double lam2,
+                         const Rcpp::List &gs_list) {
+  arma::vec u = proximal_combo(v, lam1, lam2, GroupStruct(gs_list));
+  return Rcpp::NumericVector(u.begin(), u.end());
+}
 
+double group_l2_norm(const arma::vec &x, const GroupStruct &gs) {
+  double sum_norms = 0;
+  for (uword k = 0; k < gs.num_group; k++) {
+    sum_norms += gs.weight(k) * gs.norm_of(x, k);
+  }
   return sum_norms;
 }

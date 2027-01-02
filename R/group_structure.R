@@ -1,7 +1,7 @@
 #' Build the internal group structure from a membership vector
 #' @description Converts a user-facing length-`n` group-membership vector
-#'   into the group-major representation the C++ solvers expect (a sparse
-#'   permutation matrix `pma`, a 0-based concatenated index vector `G`, and a
+#'   into the group-major representation the C++ solvers expect (a
+#'   0-based index vector `G` listing the members of each group in turn, and a
 #'   3-row `ind` matrix of 0-based start/end positions plus per-group
 #'   weight). `pfgroup` is indexed by `sort(unique(group))` order.
 #' @param n Number of variables (`length(group)`, i.e. `ncol(A)`).
@@ -29,11 +29,6 @@ group_structure <- function(n, group, pfgroup) {
   gs <- list()
   gs$len_group <- sizes
   gs$ntotal <- sum(sizes)
-
-  I <- seq_len(gs$ntotal)
-  J <- ord
-  V <- rep(1, gs$ntotal)
-  gs$pma <- Matrix::sparseMatrix(i = I, j = J, x = V)
 
   end <- cumsum(sizes)
   start <- c(1L, end[-g] + 1L)

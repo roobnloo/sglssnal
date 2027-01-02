@@ -139,7 +139,7 @@ sglssnal <- function(
       A <- A %*% Matrix::Diagonal(x = 1 / A_sd)
       colnames(A) <- A_colnames
     } else {
-      A <- sweep(A, 2, A_sd, "/")
+      A <- shift_scale_columns(A, numeric(p), A_sd)
     }
   }
 
@@ -149,7 +149,7 @@ sglssnal <- function(
   A_mean <- numeric(p)
   if (intercept && !inherits(A, "sparseMatrix")) {
     A_mean <- Matrix::colMeans(A)
-    A <- sweep(A, 2, A_mean, "-")
+    A <- shift_scale_columns(A, A_mean, rep(1, p))
   }
 
   gs <- group_structure(p, group, pfgroup)
@@ -239,6 +239,8 @@ sglssnal <- function(
     p = p
   )
 
+  solve_at <- path_solver(A, b, group, pfgroup, gs, center, parmain)
+
   # Store info for all lambda values
   all_info <- list()
   all_obj <- matrix(0,
@@ -273,16 +275,7 @@ sglssnal <- function(
       ))
     }
 
-    result <- NULL
-    if (inherits(A, "sparseMatrix")) {
-      result <- sglssnal_main_interface(
-        A, b, lambda1, lambda2, gs, parmain, y, z, x, center
-      )
-    } else {
-      result <- sglssnal_main_interface_dense(
-        A, b, lambda1, lambda2, gs, parmain, y, z, x, center
-      )
-    }
+    result <- solve_at(lambda1, lambda2, y, z, x)
 
     # Get results for current lambda and use as warm start for next lambda
     y <- result$y
@@ -325,24 +318,24 @@ sglssnal <- function(
 
     all_info[[i]] <- list(
       relgap = info_main$relgap,
-      iter = iter,
+      iter = info_main$iter_all,
       time_seconds = info_main$ttime,
       eta = info_main$eta,
       maxfeas = maxfeas,
       nnz = nnz,
       msg = msg,
-      mse = sum((as.numeric(b - A %*% x) - result$intercept)^2) / n
+      mse = sum((b - result$Ax)^2) / n
     )
 
     if (verbose == 1L) {
       utils::setTxtProgressBar(pb, i)
     } else if (verbose == 2L) {
-      cat(path_row(i, lambda[i], nnz, primobj, info_main$relgap, iter,
+      cat(path_row(i, lambda[i], nnz, primobj, info_main$relgap, info_main$iter_all,
                    info_main$ttime, msg))
     } else if (verbose >= 3L) {
       cat(sprintf(
         "  %s after %d iteration%s, %d nonzero coefficients\n",
-        msg, iter, if (iter != 1) "s" else "", nnz
+        msg, info_main$iter_all, if (info_main$iter_all != 1) "s" else "", nnz
       ))
     }
   }
@@ -383,6 +376,15 @@ sglssnal <- function(
 #' @param intercept Whether an intercept is fit.
 #' @noRd
 has_signal <- function(A, intercept) {
+  if (is.matrix(A)) {
+    # Nearly always settled by the first column.
+    for (j in seq_len(ncol(A))) {
+      if (any(A[, j] != if (intercept) A[1, j] else 0)) {
+        return(TRUE)
+      }
+    }
+    return(FALSE)
+  }
   if (!intercept) {
     return(any(A != 0))
   }
