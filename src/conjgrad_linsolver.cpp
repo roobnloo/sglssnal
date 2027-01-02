@@ -507,11 +507,10 @@ List conjgrad_linsolver(const MatType &A, const arma::vec &rhs,
                         const GroupStruct &gs, int density, double sig,
                         List &par, bool center, GramCache &cache) {
   int n = rhs.n_elem;
-  // 1: direct, 2: direct woodbury-formula, 3: pcg. Default matches the
-  // MATLAB reference's Linsolver_CG.m exactly (it defaults to 3, not 1) --
-  // without this, the largest/densest problems that neither of the two
-  // `if`s below reassigns would otherwise silently fall through to the
-  // most expensive dense path, backwards from intent.
+  // 1: direct, 2: direct woodbury-formula, 3: pcg. The default matters: none of
+  // the conditions below holds for n > 1000 with somewhat more than n nonzeros,
+  // where iterating is faster than mode 1 for a dense A. It is also the
+  // default in the MATLAB reference's Linsolver_CG.m.
   int solver = 3;
   int dn = 10000;
 
