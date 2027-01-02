@@ -57,6 +57,8 @@ const char *describe_exit(int breakyes) {
     return "gradient and dual infeasibility growing";
   case 6:
     return "dual infeasibility growing";
+  case 7:
+    return "gradient down to rounding error";
   case 11:
     return "step size near zero";
   default:
@@ -387,6 +389,14 @@ List sglssn_conjgrad(const arma::vec &y0, const arma::vec &Aty0,
             breakyes = 6;
           }
         }
+      }
+
+      // Newton steps converge quickly in the end. If the last four did not even
+      // halve a gradient this small, rounding errors are all that is left of it.
+      if (itersub > 5 && dualinf_sub < tol && priminf_sub < 1e-8 &&
+          min(priminf_vec[Range(itersub - 4, itersub - 1)]) >
+              0.5 * min(priminf_vec[Range(0, itersub - 5)])) {
+        breakyes = 7;
       }
 
       if (breakyes > 0) {
