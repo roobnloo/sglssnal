@@ -127,11 +127,10 @@ List psqmrGL(const MatVecFun &matvec, const vec &b, List &par,
     theta_old = theta;
   }
 
-  // Matches psqmrGL.m's own post-loop check exactly: this overwrites
-  // whatever solve_ok was set to inside the loop if the cap was reached on
-  // the same iteration a break condition also fired -- a faithful port,
-  // not a fix, of upstream's behavior.
-  if (iter_final == maxit) {
+  // Only when the loop ran out of iterations. psqmrGL.m also does this after a
+  // break in the last allowed iteration, which would report a solve that
+  // converged there as a failure.
+  if (iter > maxit) {
     solve_ok = -2;
   }
 

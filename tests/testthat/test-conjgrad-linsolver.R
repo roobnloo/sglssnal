@@ -263,3 +263,52 @@ test_that("the direct solver handles a banded Newton system", {
   expect_equal(as.numeric(dense$dy), expected, tolerance = 1e-6)
   expect_equal(as.numeric(sparse$dy), expected, tolerance = 1e-6)
 })
+
+test_that("iterations that converge at the cap count as converged", {
+  set.seed(8)
+  n <- 150
+  p <- 40
+  A <- matrix(rnorm(n * p), nrow = n)
+  gs_list <- sglssnal:::group_structure(p, rep(1:4, each = 10), rep(1, 4))
+  rhs <- rnorm(n)
+  u <- rnorm(p)
+  # density 9000 selects solver 3.
+  solve_within <- function(maxit) {
+    sglssnal:::conjgrad_linsolver_interface_dense(
+      A, rhs, u, 0.1, 0.2, gs_list, 9000L, 1,
+      list(tol = 1e-8, maxit = maxit, precond = 0)
+    )
+  }
+  free <- solve_within(5000L)
+  needed <- length(free$resnrm) - 1L
+  expect_equal(free$solve_ok, 1L)
+  expect_gt(needed, 2)
+
+  at_cap <- solve_within(needed)
+  expect_equal(at_cap$solve_ok, 1L)
+  expect_equal(at_cap$dy, free$dy)
+  expect_equal(solve_within(needed - 1L)$solve_ok, -2L)
+})
+
+test_that("large problems that no dispatch condition covers are solved iteratively", {
+  set.seed(9)
+  p <- 40
+  gs_list <- sglssnal:::group_structure(p, rep(1:4, each = 10), rep(1, 4))
+  u <- rnorm(p)
+  par <- list(tol = 1e-10, maxit = 500, precond = 0)
+  iterations <- function(n, density) {
+    A <- matrix(rnorm(n * p), nrow = n)
+    fit <- sglssnal:::conjgrad_linsolver_interface_dense(
+      A, rnorm(n), u, 0.1, 0.2, gs_list, density, 1, par
+    )
+    expect_equal(fit$solve_ok, 1L)
+    length(fit$resnrm) - 1L
+  }
+
+  # More than n nonzeros, but too few for the condition that selects solver 3.
+  expect_gt(iterations(1001L, 1002L), 0)
+  expect_gt(iterations(2001L, 5000L), 0)
+  # Either side of that gap, a dense A is solved directly.
+  expect_equal(iterations(1000L, 1001L), 0)
+  expect_equal(iterations(1001L, 1001L), 0)
+})
