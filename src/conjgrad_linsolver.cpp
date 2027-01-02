@@ -455,10 +455,11 @@ vec newton_times(const Columns &AJ, const ActiveSet &active, const vec &r) {
 vec solve_spd(const mat &V, const vec &rhs) {
   vec x;
   // Skips the estimate of the condition number, which V rarely needs and which
-  // costs a good part of the factorization.
+  // costs a good part of the factorization. no_band is needed for correctness:
+  // Armadillo's solver for banded matrices reads both triangles.
   if (solve(x, V, rhs,
             solve_opts::likely_sympd + solve_opts::fast +
-                solve_opts::no_approx) &&
+                solve_opts::no_approx + solve_opts::no_band) &&
       x.is_finite()) {
     return x;
   }

@@ -131,8 +131,8 @@ cv_statistics <- function(fold_err, fold_sizes) {
 }
 
 #' Product of a data matrix and a fit's coefficients
-#' @description A matrix of class "AsIs", such as `riboflavin$A`, makes Matrix's
-#'   `%*%` methods call each other without end, so that class is dropped first.
+#' @description A matrix of class "AsIs", as `I()` returns, makes Matrix's `%*%`
+#'   methods call each other without end, so that class is dropped first.
 #' @noRd
 times_solution <- function(A, x) {
   if (is.matrix(A) && inherits(A, "AsIs")) {

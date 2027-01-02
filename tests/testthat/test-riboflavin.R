@@ -2,7 +2,8 @@ test_that("riboflavin dataset has the expected structure", {
   expect_type(riboflavin, "list")
   expect_setequal(names(riboflavin), c("A", "b", "group"))
 
-  expect_true(is.matrix(riboflavin$A))
+  # No "AsIs" class, which makes products with Matrix objects fail.
+  expect_identical(class(riboflavin$A), c("matrix", "array"))
   expect_equal(dim(riboflavin$A), c(71, 1199))
   expect_true(all(is.finite(riboflavin$A)))
   expect_false(is.null(rownames(riboflavin$A)))
