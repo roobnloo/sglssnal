@@ -11,7 +11,7 @@ cv.sglssnal(
   alpha = 0.05,
   lambda = NULL,
   nlambda = 100,
-  lambda_min_ratio = 1e-04,
+  lambda_min_ratio = if (nrow(A) < ncol(A)) 0.01 else 1e-04,
   nfolds = 5,
   foldid = NULL,
   verbose = 0L,
@@ -39,7 +39,8 @@ If supplied, \code{nlambda} and \code{lambda_min_ratio} are ignored.}
 
 \item{nlambda}{Number of lambda values to use when lambda is NULL.}
 
-\item{lambda_min_ratio}{Minimum ratio of the smallest to largest lambda when lambda is NULL.}
+\item{lambda_min_ratio}{Minimum ratio of the smallest to largest lambda when lambda is NULL.
+Default is \code{0.01} if \code{A} has fewer rows than columns, and \code{1e-4} otherwise.}
 
 \item{nfolds}{Number of folds for cross-validation.
 Ignored if \code{foldid} is provided.}

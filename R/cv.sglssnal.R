@@ -14,6 +14,7 @@
 #'   If supplied, `nlambda` and `lambda_min_ratio` are ignored.
 #' @param nlambda Number of lambda values to use when lambda is NULL.
 #' @param lambda_min_ratio Minimum ratio of the smallest to largest lambda when lambda is NULL.
+#'   Default is `0.01` if `A` has fewer rows than columns, and `1e-4` otherwise.
 #' @param nfolds Number of folds for cross-validation.
 #'   Ignored if `foldid` is provided.
 #' @param foldid Vector of integers specifying the fold for each observation.
@@ -49,7 +50,7 @@
 #' @export
 cv.sglssnal <- function(
   A, b, group, alpha = 0.05, lambda = NULL,
-  nlambda = 100, lambda_min_ratio = 1e-4,
+  nlambda = 100, lambda_min_ratio = if (nrow(A) < ncol(A)) 0.01 else 1e-4,
   nfolds = 5, foldid = NULL, verbose = 0L,
   stoptol = 1e-6, stoptolcv = 1e-4, ...
 ) {

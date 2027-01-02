@@ -21,7 +21,7 @@
 #'   (integer, character, or factor) and need not be contiguous or sorted;
 #'   groups are formed from `sort(unique(group))`.
 #' @param lambda Vector of penalty parameters or a single value. If `NULL`, a
-#'   path is automatically generated from the largest lambda at which the
+#'   path is automatically generated from the smallest lambda at which the
 #'   all-zero solution is optimal down to that value times
 #'   `lambda_min_ratio`. The path is fit using warm starts from larger to
 #'   smaller lambda values.
@@ -29,7 +29,8 @@
 #'   group \eqn{\ell_2} penalty. Must be in \eqn{[0, 1]}. Default is `0.05`.
 #' @param nlambda Number of lambda values to use when `lambda` is `NULL`. Default is 100.
 #' @param lambda_min_ratio Minimum ratio of the smallest to largest lambda when `lambda` is `NULL`.
-#'   Default is 1e-4.
+#'   Default is `0.01` if `A` has fewer rows than columns, where smaller values
+#'   lead to fits that nearly interpolate `b`, and `1e-4` otherwise.
 #' @param pfgroup Penalty factor for each group in the group lasso, ordered
 #'   by `sort(unique(group))`. Default is `sqrt(table(group))`, the
 #'   standard group-lasso convention (Yuan & Lin 2006).
@@ -86,7 +87,7 @@
 #' @export
 sglssnal <- function(
   A, b, group, lambda = NULL,
-  nlambda = 100, lambda_min_ratio = 1e-4, alpha = 0.05,
+  nlambda = 100, lambda_min_ratio = if (nrow(A) < ncol(A)) 0.01 else 1e-4, alpha = 0.05,
   pfgroup = sqrt(as.numeric(table(group))), intercept = TRUE,
   standardize = TRUE, stoptol = 1e-6, stopopt = 2L,
   verbose = 0L, maxit = 5000L, Lip = NULL,
@@ -151,19 +152,14 @@ sglssnal <- function(
     A <- sweep(A, 2, A_mean, "-")
   }
 
+  gs <- group_structure(p, group, pfgroup)
+
   # Generate lambda sequence if lambda is NULL
   if (is.null(lambda)) {
     if (length(nlambda) != 1 || nlambda <= 0 || nlambda != round(nlambda)) {
       stop("nlambda must be a positive integer")
     }
-    alpha_min <- alpha
-    if (alpha_min == 0) {
-      alpha_min <- 1e-2
-    }
-    # This choice of lam_max ensures a sparse lasso solution exists on the path.
-    # Uses Matrix::norm() rather than base norm(), since crossprod(A, b) may
-    # be a Matrix-package S4 object for sparse A.
-    lam_max <- Matrix::norm(crossprod(A, b), "I") / alpha_min
+    lam_max <- lambda_max(as.numeric(crossprod(A, b)), group, alpha, pfgroup)
     lambda <- lam_max *
       exp(seq(log(1), log(lambda_min_ratio), length.out = nlambda))
   }
@@ -242,8 +238,6 @@ sglssnal <- function(
     trace = verbose >= 3L,
     p = p
   )
-
-  gs <- group_structure(p, group, pfgroup)
 
   # Store info for all lambda values
   all_info <- list()
