@@ -11,7 +11,7 @@ test_that("run with custom lambda", {
 
   group <- rep(1:3, times = c(10, 5, 5))
 
-  lambda <- seq(3, 0.01, length.out = 10)
+  lambda <- seq(3, 0.01, length.out = 10) / 100
 
   result <- sglssnal::cv.sglssnal(
     A, ystar, group,

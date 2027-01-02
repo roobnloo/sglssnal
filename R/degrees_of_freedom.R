@@ -21,11 +21,12 @@ degrees_of_freedom <- function(fit, A) {
     }
     x <- fit$x[active, i]
     if (fit$standardize) {
-      scale <- sqrt(Matrix::colSums(Z^2))
+      scale <- sqrt(nrow(Z)) * column_sd(Z)
       Z <- Z %*% Matrix::Diagonal(x = 1 / scale)
       x <- x * scale
     }
-    weights <- (1 - fit$alpha) * fit$lambda[i] * fit$pfgroup
+    lambda_unit <- if (fit$standardize) sqrt(nrow(Z)) else nrow(Z)
+    weights <- (1 - fit$alpha) * fit$lambda[i] * lambda_unit * fit$pfgroup
     fit$intercept + df_active(
       reduce_rows(Z, fit$intercept), x, codes[active], weights
     )

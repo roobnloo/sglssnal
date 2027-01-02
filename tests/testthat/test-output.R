@@ -65,10 +65,10 @@ test_that("verbose = 3 prints the trace on the same stream, after a legend", {
 test_that("lambdas that do not converge give one warning naming them", {
   d <- output_data()
   warnings <- capture_warnings(
-    fit <- sglssnal(d$A, d$b, d$group, lambda = c(1e4, 1, 0.1), maxit = 2)
+    fit <- sglssnal(d$A, d$b, d$group, lambda = c(1e4, 0.1, 0.01), maxit = 2)
   )
   expect_length(warnings, 1)
-  expect_match(warnings, "maxit = 2 iterations at 2 of 3 lambda values: 1, 0.1.", fixed = TRUE)
+  expect_match(warnings, "maxit = 2 iterations at 2 of 3 lambda values: 0.1, 0.01.", fixed = TRUE)
   expect_equal(summary(fit)$path$converged, c(TRUE, FALSE, FALSE))
 
   lambda <- 10^-(1:8)
@@ -81,7 +81,7 @@ test_that("lambdas that do not converge give one warning naming them", {
 test_that("cross-validation gives one warning for all its fits", {
   d <- output_data()
   warnings <- capture_warnings(
-    cv.sglssnal(d$A, d$b, d$group, lambda = c(1e4, 1), nfolds = 3, maxit = 2)
+    cv.sglssnal(d$A, d$b, d$group, lambda = c(1e4, 0.1), nfolds = 3, maxit = 2)
   )
   expect_length(warnings, 1)
   expect_match(warnings, "1 of 2 on the full data and 3 of 6 across the folds", fixed = TRUE)

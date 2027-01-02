@@ -8,7 +8,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 augmented Lagrangian) sparse-group-lasso solver from Zhang, Zhang, Sun & Toh
 (2020), *Mathematical Programming* 179:223-263 — ported from the MATLAB
 reference at https://github.com/YangjingZhang/SparseGroupLasso. It solves
-\(\min_x \tfrac12\|Ax-b\|_2^2 + \alpha\lambda\|x\|_1 + (1-\alpha)\lambda\sum_i w_i\|x_{G_i}\|_2\)
+\(\min_x \tfrac1{2n}\|Ax-b\|_2^2 + \alpha\lambda\|x\|_1 + (1-\alpha)\lambda\sum_i w_i\|x_{G_i}\|_2\)
 by applying a second-order (semismooth Newton) method to the *dual* problem,
 rather than first-order descent on the primal — that's the paper's whole
 point and the reason the C++ core looks the way it does. Working toward a
@@ -114,11 +114,16 @@ construction — the underlying SSNAL method only supports a true partition
 (Assumption 1.1 in Zhang et al. 2020), so this isn't just a convenience.
 
 **Preprocessing happens in R, at two different layers of the pipeline.**
-`sglssnal()` (`R/sglssnal.R`) mean-centers `b`, standardizes columns by their
-uncentered norm, and mean-centers the columns of a dense `A` *before* calling
-into C++, then un-scales the returned coefficients and recovers the intercept
-from the means afterward. A sparse `A` is not centered in R, since that would
-densify it. Instead the C++ solver (`intercept = TRUE`) centers implicitly:
+`sglssnal()` (`R/sglssnal.R`) mean-centers `b` and the columns of a dense `A`,
+and standardizes columns by their centered standard deviation (`column_sd()`),
+*before* calling into C++, then un-scales the returned coefficients and recovers
+the intercept from the means afterward. The C++ solver still minimizes
+`1/2 ||Ax - b||^2 + penalty` over columns of unit norm: `sglssnal()` multiplies
+`lambda` by `lambda_unit` (`sqrt(n)`, or `n` without standardizing) on the way in
+and converts the objective and the dual variables on the way out. So `lambda`,
+`obj`, `y` and `z` in a fit are in the public units, and anything that works with
+the solver's units, such as `degrees_of_freedom()`, has to convert. A sparse `A`
+is not centered in R, since that would densify it. Instead the C++ solver (`intercept = TRUE`) centers implicitly:
 `y` is kept summing to zero, products `A * x` are re-centered, and
 `conjgrad_linsolver` (`center = TRUE`) applies a rank-one correction in each
 of its three solver modes. The Lipschitz constant (`Lip`, needed by the outer loop) is

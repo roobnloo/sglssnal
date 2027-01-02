@@ -87,6 +87,18 @@ BEGIN_RCPP
     return rcpp_result_gen;
 END_RCPP
 }
+// column_moments
+Rcpp::List column_moments(const Rcpp::NumericMatrix& A, const Rcpp::NumericVector& means);
+RcppExport SEXP _sglssnal_column_moments(SEXP ASEXP, SEXP meansSEXP) {
+BEGIN_RCPP
+    Rcpp::RObject rcpp_result_gen;
+    Rcpp::RNGScope rcpp_rngScope_gen;
+    Rcpp::traits::input_parameter< const Rcpp::NumericMatrix& >::type A(ASEXP);
+    Rcpp::traits::input_parameter< const Rcpp::NumericVector& >::type means(meansSEXP);
+    rcpp_result_gen = Rcpp::wrap(column_moments(A, means));
+    return rcpp_result_gen;
+END_RCPP
+}
 // trans_times
 Rcpp::NumericVector trans_times(const arma::mat& A, const arma::vec& y);
 RcppExport SEXP _sglssnal_trans_times(SEXP ASEXP, SEXP ySEXP) {
@@ -172,6 +184,7 @@ static const R_CallMethodDef CallEntries[] = {
     {"_sglssnal_conjgrad_linsolver_interface", (DL_FUNC) &_sglssnal_conjgrad_linsolver_interface, 10},
     {"_sglssnal_conjgrad_linsolver_interface_dense", (DL_FUNC) &_sglssnal_conjgrad_linsolver_interface_dense, 10},
     {"_sglssnal_shift_scale_columns", (DL_FUNC) &_sglssnal_shift_scale_columns, 3},
+    {"_sglssnal_column_moments", (DL_FUNC) &_sglssnal_column_moments, 2},
     {"_sglssnal_trans_times", (DL_FUNC) &_sglssnal_trans_times, 2},
     {"_sglssnal_prox", (DL_FUNC) &_sglssnal_prox, 4},
     {"_sglssnal_new_gram_cache", (DL_FUNC) &_sglssnal_new_gram_cache, 0},

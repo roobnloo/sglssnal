@@ -47,7 +47,7 @@ expression levels; genes are grouped by their "generic GO Slim"
 Biological Process term (36 groups).
 }
 \examples{
-fit <- sglssnal(riboflavin$A, riboflavin$b, riboflavin$group, lambda = 0.05)
+fit <- sglssnal(riboflavin$A, riboflavin$b, riboflavin$group, lambda = 0.01)
 coef(fit)
 }
 \keyword{datasets}

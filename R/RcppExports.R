@@ -21,6 +21,10 @@ shift_scale_columns <- function(A, shift, scale) {
     .Call('_sglssnal_shift_scale_columns', PACKAGE = 'sglssnal', A, shift, scale)
 }
 
+column_moments <- function(A, means) {
+    .Call('_sglssnal_column_moments', PACKAGE = 'sglssnal', A, means)
+}
+
 trans_times <- function(A, y) {
     .Call('_sglssnal_trans_times', PACKAGE = 'sglssnal', A, y)
 }

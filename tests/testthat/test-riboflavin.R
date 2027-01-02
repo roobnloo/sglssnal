@@ -18,7 +18,7 @@ test_that("riboflavin dataset has the expected structure", {
 })
 
 test_that("riboflavin fits cleanly through the public API", {
-  fit <- sglssnal(riboflavin$A, riboflavin$b, riboflavin$group, lambda = 0.05)
+  fit <- sglssnal(riboflavin$A, riboflavin$b, riboflavin$group, lambda = 0.01)
   expect_equal(dim(fit$x), c(1199, 1))
   expect_true(all(is.finite(fit$x)))
 
