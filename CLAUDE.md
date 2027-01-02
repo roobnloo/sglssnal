@@ -157,6 +157,12 @@ then loops over folds refitting the same
 path with a looser `stoptolcv`. Default fold assignment is contiguous
 blocks of `1:n`, not a random shuffle.
 
+**`s` in `coef()` and `predict()` is handled in one place.** `solution_at()`
+(`R/lambda_selection.R`) turns it into coefficients and intercepts: the path as
+fitted for `NULL`, the selected columns for `"lambda.min"` and `"lambda.1se"`,
+and linear interpolation for numbers. `cv_info$cvm` and `cv_info$cvsd` are both
+on the scale of a squared error summed over all observations, not a mean.
+
 **Console output goes to standard output, and only on request.** `verbose = 0`
 is the default. Progress uses `cat()` in R and `Rprintf()` in C++ (only for the
 `verbose = 3` trace), so that one stream carries all of it. Non-convergence is

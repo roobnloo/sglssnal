@@ -79,19 +79,27 @@ cross-validated prediction error:
 
 ```{r}
 cvfit <- cv.sglssnal(A, b, group, nlambda = 10, alpha = 0.5, nfolds = 5)
-cvfit$cv_info$cv_lambda_id
-coef(cvfit)[, cvfit$cv_info$cv_lambda_id]
+cvfit
+coef(cvfit, s = "lambda.min")
 ```
+
+`s = "lambda.min"` is the `lambda` with the smallest cross-validated error.
+`s = "lambda.1se"` is the largest one whose error is within one standard error of
+that, which usually gives a sparser fit. `s` can also be a number. Between two
+fitted values of `lambda` the coefficients are then interpolated linearly, which
+approximates the solution there; refit with that `lambda` for the solution itself.
 
 `cv.sglssnal()` fits the full dataset first to establish the lambda path --
 that fit (not a fold-average) is what's returned, with `cv_info` (the lambda
-sequence, cross-validated error `cvm`, and the selected index) attached.
+sequence, the cross-validated error `cvm` and its standard error `cvsd`, and the
+selected indices) attached.
 
 ## predict()
 
 ```{r}
 Anew <- matrix(rnorm(5 * p), 5, p)
 predict(fit, Anew)
+predict(cvfit, Anew, s = "lambda.1se")
 ```
 
 ## A real worked example: predicting riboflavin yield from gene expression
@@ -139,7 +147,7 @@ abline(v = cv_ribo$cv_info$lambda[best], lty = 2, col = "red")
 At that optimum, a minority of the 36 terms survive, at varying density:
 
 ```{r}
-beta <- coef(cv_ribo)[-1, best] # drop the intercept row
+beta <- coef(cv_ribo, s = "lambda.min")[-1, ] # drop the intercept row
 active <- unique(riboflavin$group[beta != 0])
 length(active) # of 36
 sum(beta != 0) # of 1199

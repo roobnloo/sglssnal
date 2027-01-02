@@ -35,10 +35,11 @@ lambda.
 \description{
 \code{print()} shows one row per lambda: the number of nonzero
 coefficients and of groups containing one, the iterations used, and whether
-the solver converged. For a cross-validated fit it shows the selected lambda
+the solver converged. For a cross-validated fit it shows the lambdas
+selected by \code{s = "lambda.min"} and \code{s = "lambda.1se"} in \code{\link[=coef.sglssnal]{coef.sglssnal()}}
 instead. \code{summary()} adds the objective value, relative duality gap, mean
 squared error and time for each lambda and, for a cross-validated fit, the
-cross-validation error.
+cross-validation error and its standard error.
 
 Given \code{A}, \code{summary()} also estimates the degrees of freedom \code{df} of each fit
 (Vaiter et al. 2012): how strongly the fitted values respond to \code{b}, plus one

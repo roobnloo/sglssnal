@@ -74,8 +74,12 @@ List of class \verb{cv.sglssnal, sglssnal}, containing the following components:
 \item \code{group}, \code{pfgroup}, \code{standardize}: The arguments of the same name.
 \item \code{call}: The matched call.
 \item \code{cv_info}: List containing the lambdas, cross-validation errors (\code{cvm}, the
-squared prediction error summed over all held-out observations), the index
-of the optimal lambda, and the number of folds.
+squared prediction error summed over all held-out observations), their
+standard errors (\code{cvsd}, on the same scale), the number of folds, and the
+indices of two lambdas: \code{cv_lambda_id}, with the smallest error, and
+\code{cv_lambda_1se_id}, the largest lambda whose error is within one standard
+error of the smallest. The standard errors come from how much the mean error
+differs between folds, so they are rough when there are few folds.
 }
 }
 \description{
@@ -92,8 +96,12 @@ b <- as.numeric(A \%*\% bstar + rnorm(n, sd = 0.1))
 group <- rep(1:4, each = 5)
 
 cvfit <- cv.sglssnal(A, b, group, nlambda = 10, nfolds = 3)
-cvfit$cv_info$cv_lambda_id
+cvfit
+coef(cvfit, s = "lambda.min")
+predict(cvfit, A[1:3, ], s = "lambda.1se")
 }
 \seealso{
-\code{\link[=print.sglssnal]{print.sglssnal()}} and \code{\link[=summary.sglssnal]{summary.sglssnal()}} to inspect a fit.
+\code{\link[=coef.sglssnal]{coef.sglssnal()}} and \code{\link[=predict.sglssnal]{predict.sglssnal()}}, which take
+\code{s = "lambda.min"} and \code{s = "lambda.1se"}; \code{\link[=print.sglssnal]{print.sglssnal()}} and
+\code{\link[=summary.sglssnal]{summary.sglssnal()}} to inspect a fit.
 }

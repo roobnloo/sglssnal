@@ -130,9 +130,11 @@ test_that("print methods show the table and return their input invisibly", {
   best <- cvfit$cv_info$cv_lambda_id
   expect_output(print(cvfit), "cv.sglssnal(A = d$A", fixed = TRUE)
   expect_output(print(cvfit), "4-fold cross-validation over 3 lambda values")
-  expect_output(print(cvfit), paste0("\ns", best - 1, " "))
-  expect_output(print(summary(cvfit)), "Selected by 4-fold cross-validation: s")
+  expect_output(print(cvfit), "\nlambda.min .*\nlambda.1se ")
+  expect_output(print(summary(cvfit)), "Selected by 4-fold cross-validation: lambda.min = ")
+  expect_output(print(summary(cvfit)), paste0("(s", best - 1, "), lambda.1se"), fixed = TRUE)
   expect_equal(summary(cvfit)$path$cv_error, cvfit$cv_info$cvm)
+  expect_equal(summary(cvfit)$path$cv_se, cvfit$cv_info$cvsd)
 })
 
 test_that("printing stays short when the call holds the data", {

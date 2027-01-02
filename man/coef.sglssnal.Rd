@@ -4,19 +4,42 @@
 \alias{coef.sglssnal}
 \title{Extract estimated coefficients from a \code{sglssnal} object}
 \usage{
-\method{coef}{sglssnal}(object, ...)
+\method{coef}{sglssnal}(object, s = NULL, ...)
 }
 \arguments{
 \item{object}{Fitted object of class \code{sglssnal}.}
 
+\item{s}{Which lambdas to use:
+\itemize{
+\item \code{NULL} (default): every lambda the fit was computed at.
+\item \code{"lambda.min"} or \code{"lambda.1se"}, for a fit from \code{\link[=cv.sglssnal]{cv.sglssnal()}}: the
+lambda with the smallest cross-validation error, or the largest lambda
+whose error is within one standard error of it.
+\item A numeric vector of lambda values. See the section on interpolation.
+}}
+
 \item{...}{Additional arguments passed to or from other methods.}
 }
 \value{
-A numeric matrix of estimated coefficients.
+A matrix with an intercept row followed by one row per coefficient,
+and one column per lambda.
 }
 \description{
 Extract estimated coefficients from a \code{sglssnal} object
 }
+\section{Interpolation}{
+
+At a lambda on the fitted path, a numeric \code{s} gives the fitted solution.
+Between two of them it gives their linear interpolation, as in \code{glmnet} and
+\code{sparsegl}. That is an approximation: it is not the solution at \code{s}, and it
+has a nonzero wherever either neighbor does. For the solution itself, refit
+with \code{s} included in \code{lambda}.
+
+Outside the path, \code{s} gives the nearest end, with a warning. There is no
+warning above a path that starts with an all-zero solution, since that is
+then also the solution at \code{s}.
+}
+
 \examples{
 set.seed(1)
 n <- 50
@@ -27,4 +50,7 @@ group <- rep(1:4, each = 5)
 
 fit <- sglssnal(A, b, group, lambda = 0.5, alpha = 0.5)
 coef(fit)
+
+path <- sglssnal(A, b, group, nlambda = 10, alpha = 0.5)
+coef(path, s = c(1, 0.5))
 }

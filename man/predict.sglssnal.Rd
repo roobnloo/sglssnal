@@ -4,12 +4,21 @@
 \alias{predict.sglssnal}
 \title{Predict method for \code{sglssnal} objects}
 \usage{
-\method{predict}{sglssnal}(object, newdata, ...)
+\method{predict}{sglssnal}(object, newdata, s = NULL, ...)
 }
 \arguments{
 \item{object}{Fitted object of class \code{sglssnal}.}
 
 \item{newdata}{A matrix of new data.}
+
+\item{s}{Which lambdas to use:
+\itemize{
+\item \code{NULL} (default): every lambda the fit was computed at.
+\item \code{"lambda.min"} or \code{"lambda.1se"}, for a fit from \code{\link[=cv.sglssnal]{cv.sglssnal()}}: the
+lambda with the smallest cross-validation error, or the largest lambda
+whose error is within one standard error of it.
+\item A numeric vector of lambda values. See the section on interpolation.
+}}
 
 \item{...}{Additional arguments passed to or from other methods.}
 }
@@ -19,6 +28,19 @@ A numeric matrix of predictions, with columns corresponding to lambda values.
 \description{
 Predict method for \code{sglssnal} objects
 }
+\section{Interpolation}{
+
+At a lambda on the fitted path, a numeric \code{s} gives the fitted solution.
+Between two of them it gives their linear interpolation, as in \code{glmnet} and
+\code{sparsegl}. That is an approximation: it is not the solution at \code{s}, and it
+has a nonzero wherever either neighbor does. For the solution itself, refit
+with \code{s} included in \code{lambda}.
+
+Outside the path, \code{s} gives the nearest end, with a warning. There is no
+warning above a path that starts with an all-zero solution, since that is
+then also the solution at \code{s}.
+}
+
 \examples{
 set.seed(1)
 n <- 50
@@ -29,4 +51,7 @@ group <- rep(1:4, each = 5)
 
 fit <- sglssnal(A, b, group, lambda = 0.5, alpha = 0.5)
 predict(fit, A)
+
+cvfit <- cv.sglssnal(A, b, group, nlambda = 10, alpha = 0.5, nfolds = 3)
+predict(cvfit, A[1:3, ], s = "lambda.min")
 }
